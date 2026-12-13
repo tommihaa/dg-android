@@ -1,14 +1,15 @@
 // ==UserScript==
 // @name         DailyGammon message keeper
 // @namespace    https://github.com/tommihaa/dg-android
-// @version      1.0
-// @description  Keeps the DailyGammon pages that carry a message, so they can be imported into DG Android after reading them in the browser.
+// @version      2.0
+// @description  Keeps the DailyGammon pages that carry a message, and the messages you send, so they can be imported into DG Android.
 // @match        http://dailygammon.com/bg/*
 // @match        http://www.dailygammon.com/bg/*
 // @match        https://dailygammon.com/bg/*
 // @match        https://www.dailygammon.com/bg/*
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM.setValue
 // @run-at       document-end
 // ==/UserScript==
 
@@ -22,12 +23,18 @@
 // tässä on vain portti, ja sen ehdot ovat samat kuin jäsentimissä (ChatParser, InboxParser).
 //
 // Tiedostomuoto on neutraali (CapturedPages.kt), jotta myös toinen asiakas voi lukea sen.
+//
+// Versio 2 (13.12.2026, Tommin tilaus): myös oma lähetetty viesti. Skripti ottaa sivun ja
+// kirjoitetun tekstin talteen lähetysnapin painalluksella, koska selain poistuu sivulta heti
+// sen jälkeen eikä tekstiä ole enää missään. Kirjoitus odotetaan loppuun ennen kuin lomake
+// lähtee, jottei siirtyminen seuraavalle sivulle katkaise sitä.
 
 (function () {
   'use strict';
 
   var STORE = 'pages';
   var FORMAT = 'dailygammon.pages';
+  var VERSION = 2;
 
   // Ottelun chat: lomake osoitteeseen /bg/move/ ja <pre>-lohkossa vähintään yksi rivi joka
   // ei ala lainausmerkillä. Lohko luetaan ensimmäiseen elementtiin asti, kuten
@@ -70,7 +77,7 @@
 
   function keep() {
     if (!hasIncomingChat(document) && !isInboxMessage(document)) return false;
-    var html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+    var html = pageHtml();
     var pages = load();
     // Sama sivu kahdesti (esimerkiksi takaisin-napilla) tallennetaan kerran. Sovellus
     // tunnistaa saman viestin myös omalla avaimellaan, joten tämä vain pitää tiedoston pienenä.
@@ -80,6 +87,56 @@
     return true;
   }
 
+  // Sivu ilman skriptin omaa laatikkoa, koska laatikko ei ole sivuston sisältöä. Sama sivu
+  // tallentuu silloin kerran, vaikka selain näyttäisi sen uudelleen.
+  function pageHtml() {
+    var copy = document.documentElement.cloneNode(true);
+    var box = copy.querySelector('#dg-keeper');
+    if (box) box.remove();
+    return '<!DOCTYPE html>\n' + copy.outerHTML;
+  }
+
+  function saveAsync(pages) {
+    if (typeof GM !== 'undefined' && GM.setValue) {
+      return GM.setValue(STORE, JSON.stringify(pages));
+    }
+    save(pages);
+    return Promise.resolve();
+  }
+
+  // Oma viesti: chat-lomake (/bg/move/) tai pikaviestilomake (/bg/sendmsg/), jossa on
+  // tekstiä. Tyhjä kenttä on poistuminen ilman viestiä, kuten sovelluksessa.
+  var resubmitting = false;
+  function onSubmit(event) {
+    if (resubmitting) return;
+    var form = event.target;
+    if (!form || form.tagName !== 'FORM') return;
+    var action = form.getAttribute('action') || '';
+    if (!/\/bg\/(move|sendmsg)\//.test(action)) return;
+    var field = form.querySelector('textarea') || form.querySelector('input[type=text]');
+    if (!field || field.value.trim() === '') return;
+
+    event.preventDefault();
+    var submitter = event.submitter;
+    var pages = load();
+    pages.push({
+      url: location.href,
+      capturedAtEpochMillis: Date.now(),
+      html: pageHtml(),
+      sent: { action: action, text: field.value }
+    });
+    function go() {
+      resubmitting = true;
+      if (form.requestSubmit) {
+        form.requestSubmit(submitter && submitter.form === form ? submitter : undefined);
+      } else {
+        form.submit();
+      }
+    }
+    // Epäonnistunut tallennus ei pidätä viestiä: lähetys on käyttäjän teko, kopio on lisä.
+    saveAsync(pages).then(go, go);
+  }
+
   function today() {
     var d = new Date();
     function two(n) { return (n < 10 ? '0' : '') + n; }
@@ -87,7 +144,7 @@
   }
 
   function download() {
-    var file = { format: FORMAT, version: 1, pages: load() };
+    var file = { format: FORMAT, version: VERSION, pages: load() };
     var blob = new Blob([JSON.stringify(file, null, 1)], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -137,5 +194,6 @@
     document.body.appendChild(box);
   }
 
+  document.addEventListener('submit', onSubmit, true);
   render(keep());
 })();

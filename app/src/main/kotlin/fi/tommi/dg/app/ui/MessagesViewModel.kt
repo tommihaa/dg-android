@@ -1,6 +1,7 @@
 package fi.tommi.dg.app.ui
 
 import androidx.lifecycle.ViewModel
+import fi.tommi.dg.domain.outgoingMessage
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import fi.tommi.dg.app.FormSender
@@ -615,7 +616,8 @@ class MessagesViewModel(
 
     /**
      * Selaimessa talteen otetut sivut (13.12.2026, `docs/AVOIMET.md` › Selaimessa luetut
-     * viestit arkistoon). Jokainen sivu jäsennetään samalla koonnilla kuin laudalla
+     * viestit arkistoon). Rivi jolla on lähetetty teksti on oma viesti, ja se kirjataan
+     * vastaukseksi saman sivun saapuneeseen viestiin kuten sovelluksen omat lähetykset. Jokainen sivu jäsennetään samalla koonnilla kuin laudalla
      * ([PageMessages.read]), ja saapumishetki on hetki jolloin selain näytti sivun.
      *
      * Viestit kirjataan kirjautuneelle, koska selain ei kerro tiliä. Sivu jolla ei ollut
@@ -623,6 +625,8 @@ class MessagesViewModel(
      * joten tyhjä sivu on joko jäsentimen tai skriptin vika, eikä se saa olla hiljainen.
      * Sivuston ilmoitus ohitetaan kuten jonon haussa (Tommin päätös 16.8.2026).
      */
+    private fun inboxKey(sender: String?, body: String): String = "${sender.orEmpty()}\u0000$body"
+
     private suspend fun importCapturedPages(text: String): ImportUiState {
         val read = withContext(io) { readCapturedPagesJson(text) }
         if (read !is CapturedPagesImport.Read) return ImportUiState.NotAnArchive
@@ -630,7 +634,27 @@ class MessagesViewModel(
         var added = 0
         var alreadyHere = 0
         var unreadable = read.unreadable
+        // Jonon viesti lähettäjän ja tekstin mukaan, jotta samalta sivulta lähetetty vastaus
+        // löytää sen. Saapuneen viestin tunniste riippuu siitä hetkestä jolloin selain näytti
+        // sivun ensimmäisen kerran, ja se hetki on sivun aiemmalla rivillä.
+        val inboxIds = mutableMapOf<String, String>()
         for (page in read.pages) {
+            val sent = page.sent
+            if (sent != null) {
+                val result = withContext(io) {
+                    PageMessages.readSent(page.html, sent.action, sent.text, account, page.capturedAtEpochMillis)
+                }
+                if (result == null) {
+                    unreadable++
+                    continue
+                }
+                val replyTo = result.replyToChat?.let { (pageKey, incoming) ->
+                    chatStore.get(ArchivedChatStore.key(pageKey, incoming))
+                } ?: result.replyToInbox?.let { (sender, body) -> inboxIds[inboxKey(sender, body)] }
+                val n = withContext(io) { archive.addMissing(listOf(result.message.copy(replyTo = replyTo)), account) }
+                if (n > 0) added += n else alreadyHere++
+                continue
+            }
             val result = withContext(io) {
                 PageMessages.read(page.html, account, page.capturedAtEpochMillis)
             }
@@ -646,6 +670,7 @@ class MessagesViewModel(
                     }
                 }
                 is PageMessages.Result.Inbox -> {
+                    inboxIds.putIfAbsent(inboxKey(result.message.opponent, result.message.body), result.message.id)
                     val n = withContext(io) { archive.addMissing(listOf(result.message), account) }
                     if (n > 0) added += n else alreadyHere++
                 }

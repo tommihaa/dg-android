@@ -4,6 +4,7 @@ import fi.tommi.dg.domain.BoardState
 import fi.tommi.dg.domain.MatchId
 import fi.tommi.dg.domain.Message
 import fi.tommi.dg.domain.MessageSource
+import fi.tommi.dg.domain.outgoingMessage
 
 /**
  * Viestin kantava sivu viestiksi.
@@ -129,5 +130,89 @@ object PageMessages {
         } else {
             Result.Inbox(message)
         }
+    }
+
+    /**
+     * Selaimesta lähetetty oma viesti (13.12.2026, tiedostomuodon versio 2).
+     *
+     * @param replyToChat Sivun avain ja saapuneen chat-viestin teksti, jos sivulla oli viesti
+     *   johon tämä vastasi. Niistä tuoja laskee `ArchivedChatStore`n avaimen. Tuoja hakee sillä arkistoidun rivin tunnisteen, koska
+     *   saapuneen viestin tunniste riippuu hetkestä jolloin selain näytti sivun ensimmäisen
+     *   kerran, eikä tämä sivu tiedä sitä.
+     * @param replyToInbox Jonon viestisivun lähettäjä ja viesti, kun lähetys oli vastaus siihen.
+     *   Tuoja etsii niillä saman viestin aiemman talteenoton. Sisältö eikä koko sivu, koska
+     *   selaimen sarjallistama sivu voi erota rivinvaihdon verran kahden talteenoton välillä
+     *   (mitattu 13.12.2026 testisivulla).
+     */
+    data class Sent(
+        val message: Message,
+        val replyToChat: Pair<String, String>? = null,
+        val replyToInbox: Pair<String?, String>? = null,
+    )
+
+    /**
+     * Lähetetty teksti sivulta jolta lomake lähti, tai null kun sivu ei kerro kenelle viesti
+     * meni.
+     *
+     * Kolme sivua, samat säännöt kuin sovelluksen kolmella lähetysreitillä
+     * ([outgoingMessage]):
+     * - **Chat** (`/bg/move/`, lauta tai päättymissivu): ottelun viesti, vastaus sivun
+     *   saapuneeseen viestiin jos sellainen oli.
+     * - **Jonon viestisivu** (`/bg/sendmsg/`): saman lajin viesti kuin se johon vastattiin.
+     * - **Profiili** (`/bg/sendmsg/`): pikaviesti, aloitus eikä vastaus.
+     *
+     * Otsikkoa ei ole, koska sovelluksen kirjaama otsikko on kuittaussivun lause, ja selain on
+     * jo poistunut sivulta ennen kuittausta. Tyhjä on siis tieto eikä puute.
+     */
+    fun readSent(html: String, action: String, text: String, self: String?, sentAtEpochMillis: Long): Sent? {
+        if (action.contains("/bg/move/")) {
+            val (screen, matchId, boardOpponent) = if (DgPages.isBoardPage(html)) {
+                val board = BoardParser.parse(html) ?: return null
+                Triple(ChatParser.parse(html) ?: return null, board.matchId, opponentName(board, self))
+            } else {
+                val page = MatchOverParser.parse(html) ?: return null
+                Triple(ChatParser.parse(html) ?: return null, page.matchId, null)
+            }
+            val opponent = boardOpponent ?: screen.opponentName
+            return Sent(
+                message = outgoingMessage(
+                    matchId = matchId,
+                    opponent = opponent,
+                    self = self,
+                    body = text,
+                    rawHeader = "",
+                    source = MessageSource.GAME_MESSAGE,
+                    sentAtEpochMillis = sentAtEpochMillis,
+                ),
+                replyToChat = screen.incoming?.let { incoming -> chatPageKey(screen, matchId) to incoming },
+            )
+        }
+        if (!action.contains("/bg/sendmsg/")) return null
+        InboxParser.parse(html)?.takeIf { it.body.isNotBlank() && it.sender != null }?.let { item ->
+            return Sent(
+                message = outgoingMessage(
+                    matchId = null,
+                    opponent = item.sender?.name,
+                    self = self,
+                    body = text,
+                    rawHeader = "",
+                    source = item.source,
+                    sentAtEpochMillis = sentAtEpochMillis,
+                ),
+                replyToInbox = item.sender?.name to item.body,
+            )
+        }
+        val profile = ProfileParser.parse(html) ?: return null
+        return Sent(
+            message = outgoingMessage(
+                matchId = null,
+                opponent = profile.player.name,
+                self = self,
+                body = text,
+                rawHeader = "",
+                source = MessageSource.QUICK_MESSAGE,
+                sentAtEpochMillis = sentAtEpochMillis,
+            ),
+        )
     }
 }

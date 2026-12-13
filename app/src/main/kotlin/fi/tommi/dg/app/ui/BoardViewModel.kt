@@ -1,6 +1,7 @@
 package fi.tommi.dg.app.ui
 
 import fi.tommi.dg.app.session.ArchivedChatStore
+import fi.tommi.dg.domain.outgoingMessage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope

@@ -1,6 +1,7 @@
 package fi.tommi.dg.app.ui
 
 import androidx.lifecycle.ViewModel
+import fi.tommi.dg.domain.outgoingMessage
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import fi.tommi.dg.app.FormSender

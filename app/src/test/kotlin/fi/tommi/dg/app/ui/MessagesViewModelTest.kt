@@ -287,10 +287,46 @@ class MessagesViewModelTest {
     // --- Tuonti (Tommin tilaus 16.9.2026: laajennus muistutuksiin ja fraaseihin, vain lisää) ---
 
     /** Selainsivujen tiedosto sellaisena kuin käyttäjäskripti sen kirjoittaa (13.12.2026). */
-    private fun sivutiedosto(vararg sivut: Pair<Long, String>): String {
+    private fun sivutiedosto(vararg sivut: Pair<Long, String>): String =
+        sivutiedostoLahetyksin(*sivut.map { (at, html) -> Triple(at, html, null as Pair<String, String>?) }.toTypedArray())
+
+    /** Versio 2: rivillä voi olla lähetetty teksti (lomakkeen osoite, teksti). */
+    private fun sivutiedostoLahetyksin(vararg sivut: Triple<Long, String, Pair<String, String>?>): String {
         fun esc(t: String) = t.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
-        return sivut.joinToString(",", prefix = "{\"format\":\"dailygammon.pages\",\"version\":1,\"pages\":[", postfix = "]}") { (at, html) ->
-            "{\"url\":\"http://dailygammon.com/bg/nextgame\",\"capturedAtEpochMillis\":$at,\"html\":\"${esc(html)}\"}"
+        return sivut.joinToString(",", prefix = "{\"format\":\"dailygammon.pages\",\"version\":2,\"pages\":[", postfix = "]}") { (at, html, sent) ->
+            val lahetys = sent?.let { (action, text) -> ",\"sent\":{\"action\":\"${esc(action)}\",\"text\":\"${esc(text)}\"}" }.orEmpty()
+            "{\"url\":\"http://dailygammon.com/bg/nextgame\",\"capturedAtEpochMillis\":$at,\"html\":\"${esc(html)}\"$lahetys}"
+        }
+    }
+
+    @Test
+    fun `selaimesta lahetetty oma viesti tuodaan vastaukseksi sivun viestiin`() {
+        // Tommin tilaus 13.12.2026: omat viestit selaimesta talteen lähetyksen hetkellä.
+        val chat = java.io.File("../core-scrape/src/test/resources/fixtures/chat_thread_says.html").readText()
+        val malli = malli(RecordingFetcher { DgResponse.Ok(PIKAVIESTI) })
+        val tiedosto = sivutiedostoLahetyksin(
+            Triple(1_000L, PIKAVIESTI, null),
+            Triple(1_500L, PIKAVIESTI, "/bg/sendmsg/91004" to "thanks!"),
+            Triple(2_000L, chat, null),
+            Triple(2_500L, chat, "/bg/move/5292855/889" to "gg"),
+        )
+
+        runTest(dispatcher) {
+            malli.importJson(tiedosto)
+            assertEquals(4, (malli.import.value as ImportUiState.Done).messages)
+            val rivit = dao.rows.value
+            val pika = rivit.single { it.body == "Great match!" }
+            val chatViesti = rivit.single { it.body == "just too good for me for sure ..." }
+            val vastaus = rivit.single { it.body == "thanks!" }
+            val gg = rivit.single { it.body == "gg" }
+            assertEquals(OMA_NIMI, vastaus.sender)
+            assertEquals("vastapelaaja", vastaus.opponent)
+            assertEquals(pika.id, vastaus.replyTo)
+            assertEquals(chatViesti.id, gg.replyTo)
+            assertEquals(2_500L, gg.receivedAtEpochMillis)
+
+            malli.importJson(tiedosto)
+            assertEquals(0, (malli.import.value as ImportUiState.Done).messages)
         }
     }
 
@@ -318,6 +354,31 @@ class MessagesViewModelTest {
             val toinen = malli.import.value as ImportUiState.Done
             assertEquals(0, toinen.messages)
             assertEquals(2, dao.rows.value.size)
+        }
+    }
+
+    @Test
+    fun `selaimen tuottama versio 2 yhdistaa vastaukset viesteihin`() {
+        // `captured_pages_browser_v2.json` on skriptin 2.0 tuottama tiedosto 13.12.2026:
+        // fixture-sivut avattiin selaimessa, ja niiltä lähetettiin kaksi chat-vastausta ja
+        // yksi pikaviestin vastaus oikeilla klikkauksilla. Sivu ja siltä lähetetty vastaus
+        // ovat selaimen sarjallistamina samaa tekstiä, ja vastaus löytää siitä viestinsä.
+        val tiedosto = java.io.File("../core-scrape/src/test/resources/fixtures/captured_pages_browser_v2.json").readText()
+        val malli = malli(RecordingFetcher { DgResponse.Ok(PIKAVIESTI) })
+
+        runTest(dispatcher) {
+            malli.importJson(tiedosto)
+            val tulos = malli.import.value as ImportUiState.Done
+            assertEquals(5, tulos.messages)
+            assertEquals(0, tulos.unreadable)
+            val rivit = dao.rows.value
+            val chatViesti = rivit.single { it.body == "just too good for me for sure ..." }
+            val pika = rivit.single { it.body == "Great match!" }
+            assertEquals(chatViesti.id, rivit.single { it.body == "thanks, gg" }.replyTo)
+            assertEquals(chatViesti.id, rivit.single { it.body == "see you" }.replyTo)
+            val vastaus = rivit.single { it.body == "thank you!" }
+            assertEquals(pika.id, vastaus.replyTo)
+            assertEquals(OMA_NIMI, vastaus.sender)
         }
     }
 

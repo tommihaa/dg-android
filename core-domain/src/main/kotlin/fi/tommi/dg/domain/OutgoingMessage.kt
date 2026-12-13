@@ -1,8 +1,4 @@
-package fi.tommi.dg.app.ui
-
-import fi.tommi.dg.domain.MatchId
-import fi.tommi.dg.domain.Message
-import fi.tommi.dg.domain.MessageSource
+package fi.tommi.dg.domain
 
 /**
  * Oma lähetetty viesti arkistoon, **yhtenä muodostajana kolmen sijaan** (1.9.2026,
@@ -24,6 +20,9 @@ import fi.tommi.dg.domain.MessageSource
  *   (`Message.timestampText`).
  * - **Vastauslomaketta ei ole.** Lomake on se osoite jolla viestiin vastataan, eikä omaan
  *   lähetykseen vastata täältä. Kenttä jätetään pois eikä sitä koota mistään.
+ *
+ * **Domainissa 13.12.2026 alkaen**, koska neljäs reitti on selaimen tuonti
+ * (`PageMessages.readSent` `core-scrape`issa), eikä se näe `app`-moduulia.
  *
  * **Kirjataan tässä tai ei koskaan.** Sivusto ei säilytä lähetettyä tekstiä, joten sitä ei
  * ole luettavissa mistään jälkikäteen (`CLAUDE.md`, ykkösominaisuus).

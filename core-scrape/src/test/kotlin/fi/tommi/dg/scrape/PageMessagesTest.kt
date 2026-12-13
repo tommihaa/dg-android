@@ -98,4 +98,50 @@ class PageMessagesTest {
             bodies,
         )
     }
+
+    @Test
+    fun `chatista lahetetty on oma ottelun viesti ja vastaus sivun viestiin`() {
+        val sent = checkNotNull(
+            PageMessages.readSent(fixture("chat_thread_says.html"), "/bg/move/5292855/889", "gg", "tommih", 7L),
+        )
+        assertEquals("tommih", sent.message.sender)
+        assertEquals("vastapelaaja", sent.message.opponent)
+        assertEquals(MessageSource.GAME_MESSAGE, sent.message.source)
+        assertEquals(7L, sent.message.receivedAtEpochMillis)
+        assertEquals("/bg/move/5292855/889" to "just too good for me for sure ...", sent.replyToChat)
+        assertEquals(null, sent.replyToInbox)
+    }
+
+    @Test
+    fun `paattymissivulta lahetetty saa nimen sivun otsikosta`() {
+        val sent = checkNotNull(
+            PageMessages.readSent(fixture("match_over_says.html"), "/bg/move/7000006/1191", "ty", "tommih", 7L),
+        )
+        assertEquals("vastapelaaja", sent.message.opponent)
+        assertEquals(MatchId("7000006"), sent.message.matchId)
+    }
+
+    @Test
+    fun `jonon sivulta lahetetty on vastaus ja profiililta aloitus`() {
+        val reply = checkNotNull(
+            PageMessages.readSent(fixture("inbox_quick_message.html"), "/bg/sendmsg/91004", "thanks", "tommih", 7L),
+        )
+        assertEquals("vastapelaaja", reply.message.opponent)
+        assertEquals(MessageSource.QUICK_MESSAGE, reply.message.source)
+        assertEquals("vastapelaaja" to "Great match!", reply.replyToInbox)
+
+        val start = checkNotNull(
+            PageMessages.readSent(fixture("profile_page_other.html"), "/bg/sendmsg/21666", "hi", "tommih", 7L),
+        )
+        assertEquals("toinenpelaaja", start.message.opponent)
+        assertEquals(MessageSource.QUICK_MESSAGE, start.message.source)
+        assertEquals(null, start.replyToInbox)
+        assertEquals(null, start.replyToChat)
+    }
+
+    @Test
+    fun `tuntematon lomake tai sivu ei tuota omaa viestia`() {
+        assertEquals(null, PageMessages.readSent(fixture("profile_page_other.html"), "/bg/invite/new", "x", "tommih", 7L))
+        assertEquals(null, PageMessages.readSent(fixture("forum_read.html"), "/bg/sendmsg/1", "x", "tommih", 7L))
+    }
 }

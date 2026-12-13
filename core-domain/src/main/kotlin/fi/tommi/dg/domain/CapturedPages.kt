@@ -23,12 +23,24 @@ const val CAPTURED_PAGES_FORMAT = "dailygammon.pages"
  * @param capturedAtEpochMillis Hetki jolloin selain näytti sivun. Tuonnissa tämä on viestin
  *   saapumishetki, kuten laitteen omassa haussa.
  * @param html Sivu sellaisena kuin selain sen sai.
+ * @param sent Käyttäjän lähettämä teksti, jos sivu tallennettiin lähetyksen hetkellä
+ *   (versio 2, 13.12.2026), muuten null. Sivu on silloin se jolta lomake lähetettiin, ja se
+ *   kertoo kenelle ja mihin vastaten. Kirjataan painalluksen hetkellä, koska skripti ei näe
+ *   vastausta ennen kuin selain on jo poistunut sivulta.
  */
 data class CapturedPage(
     val url: String,
     val capturedAtEpochMillis: Long,
     val html: String,
+    val sent: SentText? = null,
 )
+
+/**
+ * Lähetetty teksti ja se lomake jolla se lähti. [action] on lomakkeen oma osoite sivulta,
+ * koska samalla sivulla voi olla kaksi lomaketta: chat (`/bg/move/`) ja pikaviesti
+ * (`/bg/sendmsg/`).
+ */
+data class SentText(val action: String, val text: String)
 
 sealed interface CapturedPagesImport {
 
@@ -42,8 +54,8 @@ sealed interface CapturedPagesImport {
 /**
  * Lukee tiedoston. Sama periaate kuin arkiston tuonnissa ([readArchiveJson]): rikkinäinen
  * rivi ohitetaan mutta lasketaan, koska muut sivut ovat yhä ainoa kopio viestistään.
- * Versiota ei vaadita, koska versio 1 on ainoa; uudempi luetaan niiltä osin kuin kentät
- * tunnetaan.
+ * Versiota ei vaadita: versio 2 (13.12.2026) lisäsi vain valinnaisen `sent`-kentän, joten
+ * versio 1 luetaan samalla lukijalla. Uudempi luetaan niiltä osin kuin kentät tunnetaan.
  */
 fun readCapturedPagesJson(text: String): CapturedPagesImport {
     val root = runCatching { JsonReader(text).readDocument() }.getOrNull() as? Map<*, *>
@@ -63,5 +75,14 @@ private fun readPage(item: Map<*, *>?): CapturedPage? {
     val at = item["capturedAtEpochMillis"] as? Long ?: return null
     val html = item["html"] as? String ?: return null
     if (html.isBlank()) return null
-    return CapturedPage(url = url, capturedAtEpochMillis = at, html = html)
+    // Lähetys on versiosta 2 alkaen. Vajaa lähetys hylkää rivin eikä muuta sitä saapuvaksi
+    // sivuksi, koska silloin oma teksti katoaisi hiljaa.
+    val sent = item["sent"]?.let { raw ->
+        val map = raw as? Map<*, *> ?: return null
+        val action = map["action"] as? String ?: return null
+        val text = map["text"] as? String ?: return null
+        if (text.isBlank()) return null
+        SentText(action, text)
+    }
+    return CapturedPage(url = url, capturedAtEpochMillis = at, html = html, sent = sent)
 }
