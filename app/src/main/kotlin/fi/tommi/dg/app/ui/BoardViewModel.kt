@@ -50,6 +50,7 @@ import fi.tommi.dg.domain.write
 import fi.tommi.dg.net.DgResponse
 import fi.tommi.dg.scrape.BoardParser
 import fi.tommi.dg.scrape.ChatParser
+import fi.tommi.dg.scrape.PageMessages
 import fi.tommi.dg.scrape.DgPages
 import fi.tommi.dg.scrape.InboxParser
 import fi.tommi.dg.scrape.InvitationParser
@@ -579,6 +580,11 @@ class BoardViewModel(
     /** Ahne uloskanto ilman kontaktia, sama laji ja lukutapa kuin [playForcedSteps]. */
     private val playGreedyBearoff: () -> Boolean = { false },
     /**
+     * Suurempi noppa jonon ensimmäiseksi (laitteen asetus `HigherDieFirstStore`, oletus päällä).
+     * Sama lukutapa kuin [playForcedSteps]; muutos kesken vuoron: [higherDieFirstSetting].
+     */
+    private val higherDieFirst: () -> Boolean = { false },
+    /**
      * Haetaanko vastustajan edellinen siirto omalla vuorolla (laitteen asetus, `MoveArrowsStore`,
      * oletus pois). Sama lukutapa kuin [playForcedSteps]: funktio, luettuna laudan avautuessa.
      */
@@ -703,6 +709,26 @@ class BoardViewModel(
 
     /** Päivitys vain käyttäjän pyynnöstä. Ei kyselyä, ei ajastusta, ei ennakointia. */
     fun refresh() = load(isRefresh = true)
+
+    /** Viimeksi nähty *Higher die first* -arvo, jotta vain muutos pois→päälle järjestää jonon. */
+    private var higherDieFirstSeen: Boolean = higherDieFirst()
+
+    /**
+     * Asetus luettuna lautaruudun palatessa näkyviin (esim. asetusruudusta). Kun kytkin on juuri
+     * laitettu päälle eikä kumpaakaan noppaa ole käytetty, jono järjestetään heti (Tommin
+     * tilaus 28.11.2026). Pelkkä uudelleenkoostuminen ilman muutosta ei koske jonoon, joten
+     * pelaajan oma vaihto säilyy esimerkiksi laitteen kääntyessä. Pois kytkeminen ei käännä
+     * jonoa takaisin: sivun järjestys ei ole pelaajalle näkyvä tila. Vaihto on yhä napautus.
+     */
+    fun higherDieFirstSetting(on: Boolean) {
+        val was = higherDieFirstSeen
+        higherDieFirstSeen = on
+        if (!on || was) return
+        val current = _state.value as? BoardUiState.Loaded ?: return
+        val composition = current.composition ?: return
+        val next = composition.higherDieFirst()
+        if (next !== composition) _state.value = current.copy(composition = next)
+    }
 
     /**
      * Yhteys palasi. Sama ehto ja sama perustelu kuin `TopViewModel.onNetworkAvailable`illa,
@@ -1399,6 +1425,7 @@ class BoardViewModel(
                 board,
                 playForcedSteps = playForcedSteps(),
                 playGreedyBearoff = playGreedyBearoff(),
+                higherDieFirst = higherDieFirst(),
             ),
             chat = readChat(html, board),
             roundLabel = roundLabel(board),
@@ -1493,27 +1520,13 @@ class BoardViewModel(
             // Lomakkeettomalla sivulla avaimen ensimmäinen puoli on ottelu, koska ottelulla on
             // yksi päättymissivu. Arvo on arkistoidun rivin tunniste, jotta vastaus osaa yhä
             // osoittaa oikeaan riviin.
-            val key = ArchivedChatStore.key(form?.action ?: "match:${matchId?.value}", text)
+            // Koonti ja avain ovat `PageMessages`issa, koska selaimesta tuotu sivu on
+            // tuotettava samaksi viestiksi (13.12.2026).
+            val key = ArchivedChatStore.key(PageMessages.chatPageKey(screen, matchId), text)
             chatStore.get(key) ?: archive.archive(
-                    Message(
-                        matchId = matchId,
-                        // Arkiston avain on henkilö eikä ottelu: päättynyt ottelu putoaa
-                        // sivustolta ja tunnisteesta jää orpo numero (`Message.opponent`).
-                        opponent = opponent,
-                        // Saapuva viesti on aina vastustajan: oma teksti ei tule takaisin
-                        // sivulta vaan kirjataan lähetettäessä.
-                        sender = opponent.orEmpty(),
-                        // Chat-lohkossa ei ole aikaleimaa, samoin kuin pikaviestissä.
-                        timestampText = "",
-                        body = text,
-                        // Sivun oma otsikkorivi sellaisenaan, kolmessa eri muodossa
-                        // (`Chat:`, `<nimi> says:`, `You may chat with <nimi> here:`).
-                        rawHeader = screen.headerText.orEmpty(),
-                        source = MessageSource.GAME_MESSAGE,
-                        receivedAtEpochMillis = now(),
-                    ),
-                    account = self(),
-                ).id.also { chatStore.put(key, it) }
+                checkNotNull(PageMessages.chatMessage(screen, matchId, opponent, now())),
+                account = self(),
+            ).id.also { chatStore.put(key, it) }
         }
         return ChatOnBoard(
             incoming = incoming,
@@ -1605,15 +1618,7 @@ class BoardViewModel(
         return "${board.matchId.value}|$points|$bar|$off"
     }
 
-    private fun opponentName(board: BoardState): String? {
-        val me = self()?.trim().orEmpty()
-        if (me.isEmpty()) return null
-        return board.players
-            .map { it.player.displayName.trim() }
-            .filter { it.isNotEmpty() && !it.equals(me, ignoreCase = true) }
-            .distinct()
-            .singleOrNull()
-    }
+    private fun opponentName(board: BoardState): String? = PageMessages.opponentName(board, self())
 
     /**
      * Epäonnistunut pyyntö ei hävitä jo näkyvää lautaa. Minuutin takainen asema on
@@ -1648,6 +1653,7 @@ class BoardViewModel(
         private val listedRound: (MatchId) -> String? = { null },
         private val playForcedSteps: () -> Boolean = { false },
         private val playGreedyBearoff: () -> Boolean = { false },
+        private val higherDieFirst: () -> Boolean = { false },
         private val opponentArrowsOn: () -> Boolean = { false },
         private val matchMemory: MatchMemory? = null,
         private val dropLog: DropLog? = null,
@@ -1671,6 +1677,7 @@ class BoardViewModel(
                 listedRound = listedRound,
                 playForcedSteps = playForcedSteps,
                 playGreedyBearoff = playGreedyBearoff,
+                higherDieFirst = higherDieFirst,
                 opponentArrowsOn = opponentArrowsOn,
             ) as T
     }

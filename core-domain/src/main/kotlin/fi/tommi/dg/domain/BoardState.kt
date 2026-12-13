@@ -239,6 +239,24 @@ data class BoardState(
         // Sama valinta ja sama syy kuin [plainNotices]issa.
         ?.takeUnless(::isSpeculativePrompt)
 
+    /**
+     * Sivulla ei ole yhtään tekoa: ei lomaketta, siirtolinkkiä, perumista eikä komentoa.
+     * Silloin vuoro on vastustajan, eli lauta on katsomiskäynti.
+     *
+     * **Miksi tämä on olemassa** (Tommi 18.11.2026, Marathon-ottelu tabletilla): luettelon
+     * vanhentunut `Your turn` -rivi avasi laudan jolla vastustaja oli heittänyt muttei
+     * siirtänyt. Sivu antoi vain `Next Game>>`, `Review Game` ja `Skip Game`, ja koska
+     * vakiokehote jätetään piirtämättä ([situation]), ruutu näytti omalta vuorolta ilman
+     * nappeja eli jumilta. Ero luettiin vain noppien väristä. Fixture `move_opponents_turn.html`.
+     *
+     * Ehto luetaan teoista eikä noppien omistajasta. Saman sivulajin seitsemästä talletetusta
+     * kappaleesta (`raakasivut/`, viimeisin 18.11.2026) neljässä nopat olivat `die_b` ja kolmessa
+     * `die_y`, eli väri vaihtelee sen mukaan kuka heitti viimeksi, mutta tekoja ei ollut
+     * yhdessäkään.
+     */
+    val opponentsTurn: Boolean
+        get() = form == null && moves.isEmpty() && undoHref == null && commands.isEmpty()
+
 
     /**
      * Paljonko pelaajalta puuttuu ottelun voittoon, eli away-notaation luku.

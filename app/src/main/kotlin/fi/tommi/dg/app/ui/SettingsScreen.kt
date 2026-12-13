@@ -4,7 +4,6 @@ import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +64,8 @@ import fi.tommi.dg.app.session.AppTheme
 import fi.tommi.dg.app.session.enter
 import fi.tommi.dg.app.session.BoardStyle
 import fi.tommi.dg.app.session.BusyStyle
+import fi.tommi.dg.app.session.MatchSound
+import fi.tommi.dg.app.session.SharedPrefsAppTheme
 import fi.tommi.dg.app.session.DeviceSettingsGroup
 import fi.tommi.dg.app.session.DiceStyle
 import fi.tommi.dg.app.session.ScoreStyle
@@ -176,6 +177,13 @@ fun SettingsScreen(
     onDiceSubmitTapChange: (Boolean) -> Unit,
     diceSwapTap: Boolean,
     onDiceSwapTapChange: (Boolean) -> Unit,
+    /** Suurempi noppa ensin vuoron alussa (Tommi 28.11.2026), oletus päällä. Ks. `HigherDieFirstStore`. */
+    higherDieFirst: Boolean = true,
+    onHigherDieFirstChange: (Boolean) -> Unit = {},
+    /** Versiorivi avaa muutoslokin (29.11.2026, [ChangesScreen]). */
+    onOpenChanges: (() -> Unit)? = null,
+    /** Asennettu versio on uudempi kuin versioriviltä viimeksi avattu, ks. [AppVersionLine]. */
+    versionNew: Boolean = false,
     diceRollTap: Boolean,
     onDiceRollTapChange: (Boolean) -> Unit,
     nextOnDice: Boolean,
@@ -186,6 +194,14 @@ fun SettingsScreen(
     onSwapDiceShownChange: (Boolean) -> Unit = {},
     skipGameShown: Boolean = true,
     onSkipGameShownChange: (Boolean) -> Unit = {},
+    rollDiceShown: Boolean = true,
+    onRollDiceShownChange: (Boolean) -> Unit = {},
+    doubleShown: Boolean = true,
+    onDoubleShownChange: (Boolean) -> Unit = {},
+    submitMoveShown: Boolean = true,
+    onSubmitMoveShownChange: (Boolean) -> Unit = {},
+    fewestButtons: Boolean = false,
+    onFewestButtonsChange: (Boolean) -> Unit = {},
     /** Lukuruutujen pystylukko (Tommi 2.9.2026), lauta on vaakaan aina. Ks. [DeviceSection]. */
     portraitLock: Boolean,
     onPortraitLockChange: (Boolean) -> Unit,
@@ -411,6 +427,8 @@ fun SettingsScreen(
                                 onDiceSubmitTapChange = onDiceSubmitTapChange,
                                 diceSwapTap = diceSwapTap,
                                 onDiceSwapTapChange = onDiceSwapTapChange,
+                                higherDieFirst = higherDieFirst,
+                                onHigherDieFirstChange = onHigherDieFirstChange,
                                 diceRollTap = diceRollTap,
                                 onDiceRollTapChange = onDiceRollTapChange,
                                 nextOnDice = nextOnDice,
@@ -421,6 +439,14 @@ fun SettingsScreen(
                                 onSwapDiceShownChange = onSwapDiceShownChange,
                                 skipGameShown = skipGameShown,
                                 onSkipGameShownChange = onSkipGameShownChange,
+                                rollDiceShown = rollDiceShown,
+                                onRollDiceShownChange = onRollDiceShownChange,
+                                doubleShown = doubleShown,
+                                onDoubleShownChange = onDoubleShownChange,
+                                submitMoveShown = submitMoveShown,
+                                onSubmitMoveShownChange = onSubmitMoveShownChange,
+                                fewestButtons = fewestButtons,
+                                onFewestButtonsChange = onFewestButtonsChange,
                                 portraitLock = portraitLock,
                                 onPortraitLockChange = onPortraitLockChange,
                                 fullScreen = fullScreen,
@@ -445,7 +471,7 @@ fun SettingsScreen(
                                 onToggleFold = onToggleFold,
                             )
                             settingsTransfer?.let { SettingsTransferGroup(it, onSettingsImported) }
-                            AppVersionLine(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp))
+                            AppVersionLine(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), onOpenChanges = onOpenChanges, isNew = versionNew)
                         }
                     }
                 }
@@ -481,7 +507,7 @@ private fun SiteOnlyNote() {
     ) {
         SelectionContainer {
             Text(
-                text = stringResource(R.string.settings_site_only),
+                text = namesStyled(R.string.settings_site_only),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -553,6 +579,9 @@ private fun DeviceSection(
     onDiceSubmitTapChange: (Boolean) -> Unit,
     diceSwapTap: Boolean,
     onDiceSwapTapChange: (Boolean) -> Unit,
+    /** Suurempi noppa ensin vuoron alussa (Tommi 28.11.2026), oletus päällä. Ks. `HigherDieFirstStore`. */
+    higherDieFirst: Boolean = true,
+    onHigherDieFirstChange: (Boolean) -> Unit = {},
     diceRollTap: Boolean,
     onDiceRollTapChange: (Boolean) -> Unit,
     nextOnDice: Boolean,
@@ -563,6 +592,14 @@ private fun DeviceSection(
     onSwapDiceShownChange: (Boolean) -> Unit = {},
     skipGameShown: Boolean = true,
     onSkipGameShownChange: (Boolean) -> Unit = {},
+    rollDiceShown: Boolean = true,
+    onRollDiceShownChange: (Boolean) -> Unit = {},
+    doubleShown: Boolean = true,
+    onDoubleShownChange: (Boolean) -> Unit = {},
+    submitMoveShown: Boolean = true,
+    onSubmitMoveShownChange: (Boolean) -> Unit = {},
+    fewestButtons: Boolean = false,
+    onFewestButtonsChange: (Boolean) -> Unit = {},
     portraitLock: Boolean,
     onPortraitLockChange: (Boolean) -> Unit,
     fullScreen: Boolean,
@@ -667,7 +704,7 @@ private fun DeviceSection(
                 // kaikissa teemoissa 6.10.2026 alkaen, kun äänet irtosivat Woodista.
                 DeviceToggle(
                     label = stringResource(R.string.settings_wood_sound_toggle),
-                    explain = stringResource(R.string.settings_wood_sound_explain),
+                    explain = namesStyled(R.string.settings_wood_sound_explain),
                     checked = woodSound,
                     onChange = onWoodSoundChange,
                 )
@@ -680,16 +717,34 @@ private fun DeviceSection(
                 // mockupista), myös harmaalla rivillä: kuuntelu on se tapa jolla päätetään.
                 val preview = rememberWoodSounds(enabled = true)
                 var silentNote by remember { mutableStateOf(false) }
+                // Ottelun äänen valinta (Tommi 8.12.2026, toteutettu 10.12.2026). Tallennus suoraan
+                // teeman tiedostoon, koska soitin lukee sen sieltä soittohetkellä eikä laudan tarvitse
+                // tietää valintaa.
+                val context = LocalContext.current
+                val themeStore = remember { SharedPrefsAppTheme(context) }
+                var matchSound by remember { mutableStateOf(themeStore.matchSound()) }
                 WoodSound.entries.forEach { sound ->
                     val label = stringResource(soundLabel(sound))
+                    val enabled = woodSound && (sound != WoodSound.MISS || pointPress)
                     SoundToggle(
                         label = label,
                         checked = sound !in mutedSounds,
                         onChange = { on -> onMutedSoundsChange(if (on) mutedSounds - sound else mutedSounds + sound) },
-                        enabled = woodSound && (sound != WoodSound.MISS || pointPress),
-                        onPlay = { silentNote = preview?.preview(sound) == false },
+                        enabled = enabled,
+                        // Kuuntelu valitun laudan äänellä, koska noppa ja nappula seuraavat lautaa.
+                        onPlay = { silentNote = preview?.preview(sound, boardStyle) == false },
                         playDescription = stringResource(R.string.settings_sound_play_description, label),
                     )
+                    if (sound == WoodSound.MATCH) {
+                        MatchSoundChoices(
+                            selected = matchSound,
+                            enabled = enabled && sound !in mutedSounds,
+                            onSelect = {
+                                matchSound = it
+                                themeStore.saveMatchSound(it)
+                            },
+                        )
+                    }
                 }
                 if (silentNote) {
                     Text(
@@ -737,7 +792,7 @@ private fun DeviceSection(
                 // ole lauta, ja kytkin säilyttää valitun laudan kun se sammuu.
                 DeviceToggle(
                     label = stringResource(R.string.settings_board_shuffle_toggle),
-                    explain = stringResource(R.string.settings_board_shuffle_explain),
+                    explain = namesStyled(R.string.settings_board_shuffle_explain),
                     checked = boardShuffle,
                     onChange = onBoardShuffleChange,
                 )
@@ -745,7 +800,7 @@ private fun DeviceSection(
                 // itse (jebediasmien toive 7.11.2026, Tommin valinta 8.11.2026).
                 DeviceToggle(
                     label = stringResource(R.string.settings_checkers_by_site_toggle),
-                    explain = stringResource(R.string.settings_checkers_by_site_explain),
+                    explain = namesStyled(R.string.settings_checkers_by_site_explain),
                     checked = checkersBySite,
                     onChange = onCheckersBySiteChange,
                 )
@@ -806,18 +861,48 @@ private fun DeviceSection(
             // Laudan omat lisälinkit (testaajan toive 9.10.2026). Board-ryhmässä eikä Playing-
             // ryhmässä, koska kytkin muuttaa sitä mitä laudalla näkyy eikä sitä mitä painallus tekee.
             DeviceGroup(title = stringResource(R.string.settings_board_extras), striped = false) {
+                // **Esiasetus ensimmäisenä** (Tommin valinnat 3.12.2026, `docs/UI.md` › *Vähimmät
+                // napit: esiasetus*). Se kirjoittaa alla olevat kytkimet ja Playing-ryhmän
+                // napautukset kerralla, ja ne jäävät säädettäviksi yksitellen kuten teeman jälkeen.
+                DeviceToggle(
+                    label = stringResource(R.string.settings_fewest_toggle),
+                    explain = namesStyled(R.string.settings_fewest_explain),
+                    checked = fewestButtons,
+                    onChange = onFewestButtonsChange,
+                )
                 DeviceToggle(
                     label = stringResource(R.string.settings_board_extras_toggle),
-                    explain = stringResource(R.string.settings_board_extras_explain),
+                    explain = namesStyled(R.string.settings_board_extras_explain),
                     checked = boardExtras,
                     onChange = onBoardExtrasChange,
                 )
                 // Sivun napit omilla kytkimillään (Tommin päätös 12.11.2026, `docs/UI.md` ›
                 // *Swap Dice ja Skip Game omille kytkimilleen*). Selite kertoo yhteyden Playing-
                 // ryhmän noppakytkimeen eikä sido niitä toisiinsa.
+                // Sivun napit joilla on korvaava napautus (3.12.2026). Nappi piiloutuu vain kun
+                // napautus on sillä laudalla olemassa ([hiddenSubmits]), joten kytkin ei voi
+                // tehdä teosta mahdotonta.
+                DeviceToggle(
+                    label = stringResource(R.string.settings_roll_dice_toggle),
+                    explain = namesStyled(R.string.settings_roll_dice_explain),
+                    checked = rollDiceShown,
+                    onChange = onRollDiceShownChange,
+                )
+                DeviceToggle(
+                    label = stringResource(R.string.settings_double_toggle),
+                    explain = namesStyled(R.string.settings_double_explain),
+                    checked = doubleShown,
+                    onChange = onDoubleShownChange,
+                )
+                DeviceToggle(
+                    label = stringResource(R.string.settings_submit_move_toggle),
+                    explain = namesStyled(R.string.settings_submit_move_explain),
+                    checked = submitMoveShown,
+                    onChange = onSubmitMoveShownChange,
+                )
                 DeviceToggle(
                     label = stringResource(R.string.settings_swap_dice_toggle),
-                    explain = stringResource(R.string.settings_swap_dice_explain),
+                    explain = namesStyled(R.string.settings_swap_dice_explain),
                     checked = swapDiceShown,
                     onChange = onSwapDiceShownChange,
                     linkLabel = stringResource(R.string.settings_swap_dice_link),
@@ -828,7 +913,7 @@ private fun DeviceSection(
                 )
                 DeviceToggle(
                     label = stringResource(R.string.settings_skip_game_toggle),
-                    explain = stringResource(R.string.settings_skip_game_explain),
+                    explain = namesStyled(R.string.settings_skip_game_explain),
                     checked = skipGameShown,
                     onChange = onSkipGameShownChange,
                 )
@@ -876,7 +961,7 @@ private fun DeviceSection(
                 }
                 SelectionContainer {
                     Text(
-                        text = stringResource(R.string.settings_left_handed_explain),
+                        text = namesStyled(R.string.settings_left_handed_explain),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
@@ -893,7 +978,7 @@ private fun DeviceSection(
             DeviceGroup(title = stringResource(R.string.settings_forced_steps), striped = true) {
                 DeviceToggle(
                     label = stringResource(R.string.settings_forced_steps_toggle),
-                    explain = stringResource(R.string.settings_forced_steps_explain),
+                    explain = namesStyled(R.string.settings_forced_steps_explain),
                     checked = playForcedSteps,
                     onChange = onPlayForcedStepsChange,
                 )
@@ -903,7 +988,7 @@ private fun DeviceSection(
                 // silloin kun ahneita vaihtoehtoja on useampi.
                 DeviceToggle(
                     label = stringResource(R.string.settings_greedy_bearoff_toggle),
-                    explain = stringResource(R.string.settings_greedy_bearoff_explain),
+                    explain = namesStyled(R.string.settings_greedy_bearoff_explain),
                     checked = playGreedyBearoff,
                     onChange = onPlayGreedyBearoffChange,
                 )
@@ -915,7 +1000,7 @@ private fun DeviceSection(
             DeviceGroup(title = stringResource(R.string.settings_move_arrows), striped = false) {
                 DeviceToggle(
                     label = stringResource(R.string.settings_move_arrows_toggle),
-                    explain = stringResource(R.string.settings_move_arrows_explain),
+                    explain = namesStyled(R.string.settings_move_arrows_explain),
                     checked = moveArrows,
                     onChange = onMoveArrowsChange,
                 )
@@ -924,7 +1009,7 @@ private fun DeviceSection(
                 // kohdalla eikä vain ohjeessa.
                 DeviceToggle(
                     label = stringResource(R.string.settings_opponent_arrows_toggle),
-                    explain = stringResource(R.string.settings_opponent_arrows_explain),
+                    explain = namesStyled(R.string.settings_opponent_arrows_explain),
                     checked = opponentArrows,
                     onChange = onOpponentArrowsChange,
                 )
@@ -935,7 +1020,7 @@ private fun DeviceSection(
             DeviceGroup(title = stringResource(R.string.settings_point_press), striped = true) {
                 DeviceToggle(
                     label = stringResource(R.string.settings_point_press_toggle),
-                    explain = stringResource(R.string.settings_point_press_explain),
+                    explain = namesStyled(R.string.settings_point_press_explain),
                     checked = pointPress,
                     onChange = onPointPressChange,
                 )
@@ -950,22 +1035,31 @@ private fun DeviceSection(
             DeviceGroup(title = stringResource(R.string.settings_dice_tap), striped = false) {
                 DeviceToggle(
                     label = stringResource(R.string.settings_dice_submit_toggle),
-                    explain = stringResource(R.string.settings_dice_submit_explain),
+                    explain = namesStyled(R.string.settings_dice_submit_explain),
                     checked = diceSubmitTap,
                     onChange = onDiceSubmitTapChange,
                 )
                 DeviceToggle(
                     label = stringResource(R.string.settings_dice_swap_toggle),
                     modifier = Modifier.bringIntoViewRequester(swapTapRequester),
-                    explain = stringResource(R.string.settings_dice_swap_explain),
+                    explain = namesStyled(R.string.settings_dice_swap_explain),
                     checked = diceSwapTap,
                     onChange = onDiceSwapTapChange,
+                )
+                // Suurempi noppa ensin (Tommin tilaus 28.11.2026, palstan säie 64419). Vaihtorivin
+                // alla, koska kumpikin koskee noppien järjestystä: tämä asettaa alkujärjestyksen,
+                // vaihto muuttaa sen. Oletus päällä, koska se ei tee mitään pelaajan puolesta.
+                DeviceToggle(
+                    label = stringResource(R.string.settings_higher_die_first_toggle),
+                    explain = namesStyled(R.string.settings_higher_die_first_explain),
+                    checked = higherDieFirst,
+                    onChange = onHigherDieFirstChange,
                 )
                 // Kolmas noppakytkin (testaajan toive 9.10.2026): vastustajan nopat, koska
                 // heittovuorossa omia noppia ei vielä ole ja vastustajan heitto on laudalla.
                 DeviceToggle(
                     label = stringResource(R.string.settings_dice_roll_toggle),
-                    explain = stringResource(R.string.settings_dice_roll_explain),
+                    explain = namesStyled(R.string.settings_dice_roll_explain),
                     checked = diceRollTap,
                     onChange = onDiceRollTapChange,
                 )
@@ -974,7 +1068,7 @@ private fun DeviceSection(
                 // ja tämä tuo `Next Game`n samaan kohtaan, jossa nopat juuri napautettiin.
                 DeviceToggle(
                     label = stringResource(R.string.settings_next_on_dice_toggle),
-                    explain = stringResource(R.string.settings_next_on_dice_explain),
+                    explain = namesStyled(R.string.settings_next_on_dice_explain),
                     checked = nextOnDice,
                     onChange = onNextOnDiceChange,
                 )
@@ -986,7 +1080,7 @@ private fun DeviceSection(
             DeviceGroup(title = stringResource(R.string.settings_money_game), striped = true) {
                 DeviceToggle(
                     label = stringResource(R.string.settings_confirm_beaver_toggle),
-                    explain = stringResource(R.string.settings_confirm_beaver_explain),
+                    explain = namesStyled(R.string.settings_confirm_beaver_explain),
                     checked = confirmBeaver,
                     onChange = onConfirmBeaverChange,
                 )
@@ -1042,10 +1136,8 @@ private fun DeviceSection(
             DeviceGroup(title = stringResource(R.string.settings_rarity), striped = false) {
                 DeviceToggle(
                     label = stringResource(R.string.settings_rarity_toggle),
-                    explain = stringResource(R.string.settings_rarity_explain),
                     // Värisanat samalla sävyllä kuin App Helpin C.2:ssa (Tommin tilaus 8.11.2026).
-                    explainStyled = LocalContext.current.resources.getText(R.string.settings_rarity_explain)
-                        .helpStyled(SpanStyle(), SpanStyle(), dgDark()),
+                    explain = namesStyled(R.string.settings_rarity_explain),
                     checked = rarity,
                     onChange = onRarityChange,
                 )
@@ -1056,7 +1148,7 @@ private fun DeviceSection(
             DeviceGroup(title = stringResource(R.string.settings_gestures), striped = true) {
                 DeviceToggle(
                     label = stringResource(R.string.settings_gestures_toggle),
-                    explain = stringResource(R.string.settings_gestures_explain),
+                    explain = namesStyled(R.string.settings_gestures_explain),
                     checked = gestures,
                     onChange = onGesturesChange,
                 )
@@ -1085,6 +1177,8 @@ private fun DeviceSection(
                         BusyStyle.HOURGLASS to R.string.settings_busy_style_hourglass,
                         BusyStyle.LAUREL_GROW to R.string.settings_busy_style_laurel_grow,
                         BusyStyle.LAUREL_SHIMMER to R.string.settings_busy_style_laurel_shimmer,
+                        BusyStyle.HEART_TRACE to R.string.settings_busy_style_heart_trace,
+                        BusyStyle.HEART_SNAKE to R.string.settings_busy_style_heart_snake,
                         BusyStyle.RANDOM to R.string.settings_busy_style_random,
                     ).forEach { (style, label) ->
                         OptionCard(
@@ -1110,7 +1204,7 @@ private fun DeviceSection(
                 // 22.9.2026). Kuudes rivi on satunnainen, joka arpoo muodon eikä ole itse muoto.
                 DeviceToggle(
                     label = stringResource(R.string.settings_busy_deco_toggle),
-                    explain = stringResource(R.string.settings_busy_deco_explain),
+                    explain = namesStyled(R.string.settings_busy_deco_explain),
                     checked = busyDeco,
                     onChange = onBusyDecoChange,
                 )
@@ -1124,13 +1218,13 @@ private fun DeviceSection(
             DeviceGroup(title = stringResource(R.string.settings_orientation), striped = false) {
                 DeviceToggle(
                     label = stringResource(R.string.settings_portrait_lock_toggle),
-                    explain = stringResource(R.string.settings_portrait_lock_explain),
+                    explain = namesStyled(R.string.settings_portrait_lock_explain),
                     checked = portraitLock,
                     onChange = onPortraitLockChange,
                 )
                 DeviceToggle(
                     label = stringResource(R.string.settings_board_rotates_toggle),
-                    explain = stringResource(R.string.settings_board_rotates_explain),
+                    explain = namesStyled(R.string.settings_board_rotates_explain),
                     checked = boardRotates,
                     onChange = onBoardRotatesChange,
                 )
@@ -1141,7 +1235,7 @@ private fun DeviceSection(
             DeviceGroup(title = stringResource(R.string.settings_full_screen), striped = true) {
                 DeviceToggle(
                     label = stringResource(R.string.settings_full_screen_toggle),
-                    explain = stringResource(R.string.settings_full_screen_explain),
+                    explain = namesStyled(R.string.settings_full_screen_explain),
                     checked = fullScreen,
                     onChange = onFullScreenChange,
                 )
@@ -1152,7 +1246,7 @@ private fun DeviceSection(
             DeviceGroup(title = stringResource(R.string.settings_app_lock), striped = false) {
                 DeviceToggle(
                     label = stringResource(R.string.settings_app_lock_toggle),
-                    explain = stringResource(
+                    explain = namesStyled(
                         if (appLockAvailable) R.string.settings_app_lock_explain
                         else R.string.settings_app_lock_unavailable,
                     ),
@@ -1233,12 +1327,11 @@ private const val AUTO_ROTATE_SETTINGS = "android.settings.AUTO_ROTATE_SETTINGS"
 @Composable
 private fun DeviceToggle(
     label: String,
-    explain: String,
+    /** Selite [namesStyled]illa, jotta ruudun nimet ja värisanat näkyvät kuten App Helpissä. */
+    explain: AnnotatedString,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
     enabled: Boolean = true,
-    /** Muotoiltu selite, kun selitteessä on värisanoja (`<annotation rarity>`); voittaa [explain]in. */
-    explainStyled: AnnotatedString? = null,
     /** Linkki toiseen asetukseen selitteen alla (12.11.2026), tai null. */
     linkLabel: String? = null,
     onLink: (() -> Unit)? = null,
@@ -1261,7 +1354,7 @@ private fun DeviceToggle(
         }
         SelectionContainer {
             Text(
-                text = explainStyled ?: AnnotatedString(explain),
+                text = explain,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
@@ -1319,6 +1412,46 @@ private fun SoundToggle(
             }
         }
     }
+}
+
+/**
+ * Ottelun äänen neljä vaihtoehtoa `Sound for the next match` -ruudun alla, sisennettynä sen
+ * alle kuten ruudut kytkimen alle. Harmaat kun ääni ei soi, samalla perusteella kuin ruudut.
+ * Kuuntelu kulkee rivin `Play`-napista, joka soittaa valitun.
+ */
+@Composable
+private fun MatchSoundChoices(selected: MatchSound, enabled: Boolean, onSelect: (MatchSound) -> Unit) {
+    MatchSound.entries.forEach { option ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 88.dp, end = 16.dp)
+                .selectable(
+                    selected = option == selected,
+                    onClick = { onSelect(option) },
+                    enabled = enabled,
+                    role = Role.RadioButton,
+                )
+                // Sama pystyväli kuin muilla valintariveillä, jotta rivi on sormen kokoinen.
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = option == selected, onClick = null, enabled = enabled)
+            Text(
+                text = stringResource(matchSoundLabel(option)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                modifier = Modifier.padding(start = 12.dp),
+            )
+        }
+    }
+}
+
+private fun matchSoundLabel(sound: MatchSound): Int = when (sound) {
+    MatchSound.GONG -> R.string.settings_match_sound_gong
+    MatchSound.WIND_CHIME -> R.string.settings_match_sound_wind_chime
+    MatchSound.SCHOOL_BELL -> R.string.settings_match_sound_school_bell
+    MatchSound.RANDOM -> R.string.settings_match_sound_random
 }
 
 private fun gestureLabel(gesture: Gesture): Int = when (gesture) {
@@ -1478,7 +1611,7 @@ private fun SettingsForm(
         // ruutuun, eikä vasta kun hän etsii nappia.
         SelectionContainer {
             Text(
-                text = stringResource(R.string.settings_whole_form),
+                text = namesStyled(R.string.settings_whole_form),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),

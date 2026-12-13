@@ -1,6 +1,9 @@
 package fi.tommi.dg.app
 
 import android.content.Context
+import androidx.core.content.pm.PackageInfoCompat
+import fi.tommi.dg.app.session.SharedPrefsChangesSeen
+import fi.tommi.dg.app.session.VersionBadge
 import fi.tommi.dg.app.session.BackupStore
 import fi.tommi.dg.app.session.ArchivedChatStore
 import fi.tommi.dg.app.session.PlayerRatingStore
@@ -35,6 +38,7 @@ import fi.tommi.dg.app.session.ForcedStepsStore
 import fi.tommi.dg.app.session.FullScreenStore
 import fi.tommi.dg.app.session.BeaverConfirmStore
 import fi.tommi.dg.app.session.GreedyBearoffStore
+import fi.tommi.dg.app.session.HigherDieFirstStore
 import fi.tommi.dg.app.session.ListedRounds
 import fi.tommi.dg.app.session.HandednessStore
 import fi.tommi.dg.app.session.AppLockStore
@@ -45,6 +49,7 @@ import fi.tommi.dg.app.session.SharedPrefsForcedSteps
 import fi.tommi.dg.app.session.SharedPrefsFullScreen
 import fi.tommi.dg.app.session.SharedPrefsBeaverConfirm
 import fi.tommi.dg.app.session.SharedPrefsGreedyBearoff
+import fi.tommi.dg.app.session.SharedPrefsHigherDieFirst
 import fi.tommi.dg.app.session.SharedPrefsHandedness
 import fi.tommi.dg.app.session.SharedPrefsAppLock
 import fi.tommi.dg.app.session.SharedPrefsPortraitLock
@@ -195,6 +200,19 @@ class AppContainer(context: Context) {
     val beaverConfirm: BeaverConfirmStore by lazy { SharedPrefsBeaverConfirm(appContext) }
 
     /**
+     * Versiorivin päivitysmerkki (10.12.2026). Koodi ja asennusajat luetaan paketista kuten
+     * versiorivin oma luku, joten ne ovat aina asennetun version. Ks. [VersionBadge].
+     */
+    val versionBadge: VersionBadge by lazy {
+        val info = runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0) }.getOrNull()
+        VersionBadge(
+            store = SharedPrefsChangesSeen(appContext),
+            installed = info?.let { PackageInfoCompat.getLongVersionCode(it) } ?: 0L,
+            updated = info != null && info.lastUpdateTime > info.firstInstallTime,
+        )
+    }
+
+    /**
      * Otteluluettelon kierrokset laudan ottelutiedoille (`Round 3/5`). Prosessin muisti eikä
      * säilö: luettelo kirjoittaa, lauta lukee, ks. [ListedRounds].
      */
@@ -209,6 +227,9 @@ class AppContainer(context: Context) {
     /** Noppien painallus vaihtaa järjestyksen, samaa lajia kuin [diceSubmit]. Oletus pois. */
     val diceSwap: DiceSwapStore by lazy { SharedPrefsDiceSwap(appContext) }
 
+    /** Suurempi noppa jonon ensimmäiseksi vuoron alussa (28.11.2026). Oletus päällä. */
+    val higherDieFirst: HigherDieFirstStore by lazy { SharedPrefsHigherDieFirst(appContext) }
+
     /** Vastustajan noppien painallus heittää, samaa lajia kuin [diceSubmit]. Oletus pois. */
     val diceRoll: DiceRollStore by lazy { SharedPrefsDiceRoll(appContext) }
 
@@ -217,6 +238,16 @@ class AppContainer(context: Context) {
 
     /** Laudan omat lisälinkit näkyvissä, oletus päällä. Ks. [BoardExtrasStore]. */
     val boardExtras: BoardExtrasStore by lazy { SharedPrefsBoardExtras(appContext) }
+
+    /** Esiasetus *Tap to play* yhtenä tekona asetuksille ja laudalle, ks. [TapToPlay]. */
+    val tapToPlay: fi.tommi.dg.app.session.TapToPlay by lazy {
+        fi.tommi.dg.app.session.TapToPlay(boardExtras, diceRoll, diceSubmit, diceSwap)
+    }
+
+    /** Laudan ahtaan näytön ilmoitus kuitattu, oma tiedosto. Ks. [fi.tommi.dg.app.session.SmallScreenHintStore]. */
+    val smallScreenHint: fi.tommi.dg.app.session.SmallScreenHintStore by lazy {
+        fi.tommi.dg.app.session.SharedPrefsSmallScreenHint(appContext)
+    }
 
     /** Siirtonuolet kootusta siirrosta, oletus pois. Ks. [MoveArrowsStore]. */
     val moveArrows: MoveArrowsStore by lazy { SharedPrefsMoveArrows(appContext) }
@@ -261,6 +292,11 @@ class AppContainer(context: Context) {
     /** Viestiruudun pelaajasuodatin, samaa lajia kuin [matchOrder]. */
     val messageFilter: MessageFilterStore by lazy { SharedPrefsMessageFilter(appContext) }
 
+    /** Inboxin pelaajalistan järjestys (4.12.2026), ks. [fi.tommi.dg.app.session.InboxOrderStore]. */
+    val inboxOrder: fi.tommi.dg.app.session.InboxOrderStore by lazy {
+        fi.tommi.dg.app.session.SharedPrefsInboxOrder(appContext)
+    }
+
     /** Loungen listojen taitto (21.9.2026), laitteen oma tieto kuten viestisuodatin. */
     val loungeFold: LoungeFoldStore by lazy { SharedPrefsLoungeFold(appContext) }
 
@@ -275,6 +311,16 @@ class AppContainer(context: Context) {
 
     /** Nähtyjen turnausten kierrosmäärät nimen väriä varten (2.10.2026), ks. [TournamentRoundsStore]. */
     val tournamentRounds: TournamentRoundsStore by lazy { SharedPrefsTournamentRounds(appContext) }
+
+    /** Turnausten alkamisajat Tournament Hallista (2.12.2026), ks. [fi.tommi.dg.app.session.TournamentStartStore]. */
+    val tournamentStarts: fi.tommi.dg.app.session.TournamentStartStore by lazy {
+        fi.tommi.dg.app.session.SharedPrefsTournamentStarts(appContext)
+    }
+
+    /** Matches › Tournaments -listan järjestys ja suodatin (29.11.2026), ks. [TournamentListViewStore]. */
+    val tournamentListView: fi.tommi.dg.app.session.TournamentListViewStore by lazy {
+        fi.tommi.dg.app.session.SharedPrefsTournamentListView(appContext)
+    }
 
     /**
      * Fraasinapit, yksi lista koko sovellukselle: viestiruudun vastauskenttä ja laudan

@@ -158,7 +158,7 @@ private fun readMark(item: Map<*, *>?): MarkedPosition? {
  * tai `null`. Kokonaisluku on aina `Long`, jotta aikaleimat ja pisteet lukevat samalla
  * tyypillä. Virheellinen syöte heittää, ja [readArchiveJson] lukee sen "ei arkisto".
  */
-private class JsonReader(private val text: String) {
+internal class JsonReader(private val text: String) {
     private var pos = 0
 
     fun readDocument(): Any? {

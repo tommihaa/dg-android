@@ -280,6 +280,16 @@ object DgBoard {
     val TRAY_TEXT_MIN: Dp = 60.dp
 
     /**
+     * Kapein laudan viereen jäävä leveys jolle piirretään pelkät pelaajakortit, kun paneeli
+     * ei mahdu (Tommin valinta 3.12.2026, `docs/UI.md` › Pelaajakortit laudan sivumarginaalissa).
+     *
+     * Mitattu kuorella Pixel 8a:lla: 640×360 dp:n vaakalaudalla viereen jää 85 dp ja
+     * 592×320 dp:ssä noin 105 dp, ja kortti `18-away` riveineen mahtui molempiin. 72 dp on
+     * away-rivin ja kortin pehmusteiden summa pyöristettynä; sitä kapeampaa ei ole mitattu.
+     */
+    val MARGIN_CARDS_MIN: Dp = 72.dp
+
+    /**
      * Pelaajapaneelin leveys päällepiirtona.
      *
      * **Tämä ei ole enää laudalta pois 9.8.2026 alkaen.** Sama 200 dp oli siihen asti

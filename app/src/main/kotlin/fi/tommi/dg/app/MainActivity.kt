@@ -80,6 +80,7 @@ import fi.tommi.dg.app.ui.PageViewModel
 import fi.tommi.dg.app.ui.SessionExpiredState
 import fi.tommi.dg.app.ui.BoardScreen
 import fi.tommi.dg.app.ui.MatchReplyUi
+import fi.tommi.dg.app.ui.TapToPlayUi
 import fi.tommi.dg.app.ui.BoardUiState
 import fi.tommi.dg.app.ui.NotABoardKind
 import fi.tommi.dg.app.ui.BoardViewModel
@@ -138,6 +139,9 @@ import fi.tommi.dg.app.ui.PlayerMenuActions
 import fi.tommi.dg.app.ui.woodSoundsNamed
 import fi.tommi.dg.app.ui.MESSAGES_ROUTE
 import fi.tommi.dg.app.ui.MARKS_ROUTE
+import fi.tommi.dg.app.ui.CHANGES_ROUTE
+import fi.tommi.dg.app.ui.HELP_ROUTE
+import fi.tommi.dg.app.ui.ChangesScreen
 import fi.tommi.dg.app.ui.MarksScreen
 import fi.tommi.dg.app.ui.MessagesScreen
 import fi.tommi.dg.app.ui.trashGroups
@@ -316,6 +320,8 @@ class MainActivity : FragmentActivity() {
                         LocalPlayerIdByName provides container.playerRatings::userIdByName,
                         LocalTournamentRounds provides
                             if (rarityOn) container.tournamentRounds else TournamentRoundsStore.NONE,
+                        // Alkamiskuukaudet turnausriveille (2.12.2026).
+                        fi.tommi.dg.app.ui.LocalTournamentStarts provides container.tournamentStarts,
                     ) {
 
                     // Asetusten avaushaku (`docs/ASETUKSET.md` luku 2): kerran per
@@ -497,7 +503,10 @@ class MainActivity : FragmentActivity() {
                     val onSettings = entry?.destination?.route == SETTINGS_ROUTE
                     // Merkityt asemat samaa lajia kuin asetukset (15.9.2026). Ensimmäinen
                     // laiteajo näytti palkin ja korosti Matchesia, koska ehto puuttui.
-                    val onMarks = entry?.destination?.route == MARKS_ROUTE
+                    // Muutosloki samaa lajia (29.11.2026), joten se luetaan samaan ehtoon.
+                    val onMarks = entry?.destination?.route == MARKS_ROUTE ||
+                        entry?.destination?.route == CHANGES_ROUTE ||
+                        entry?.destination?.route == HELP_ROUTE
 
                     // Välilehden sävy kattaa palkin ja ruudun, jotta korostettu välilehti
                     // ja sen ruudun aksentit ovat samaa väriä. Lauta ja porautumisruutu
@@ -643,8 +652,12 @@ class MainActivity : FragmentActivity() {
                                     ratings = container.playerRatings,
                                     waitStore = container.tournamentWaits,
                                     roundsStore = container.tournamentRounds,
+                                    viewStore = container.tournamentListView,
+                                    startStore = container.tournamentStarts,
                                 )
                             )
+                            val tournamentView by tournamentsModel.listView
+                                .collectAsStateWithLifecycle()
                             val tournamentWaits by tournamentsModel.waits
                                 .collectAsStateWithLifecycle()
                             val ratingsRevision by tournamentsModel.ratingsRevision
@@ -716,8 +729,11 @@ class MainActivity : FragmentActivity() {
                                 .collectAsStateWithLifecycle(initialValue = 0)
                             WakeOnReconnect(container.network, topModel::onNetworkAvailable)
                             RefreshOnForeground(topModel::onForeground)
+                            // Versiorivin päivitysmerkki (10.12.2026), ks. `VersionBadge`.
+                            val versionNew by container.versionBadge.unseen.collectAsStateWithLifecycle()
                             TopScreen(
                                 state = state,
+                                versionNew = versionNew,
                                 order = order,
                                 onSort = topModel::sortBy,
                                 archiveEdge = archiveEdge,
@@ -745,6 +761,9 @@ class MainActivity : FragmentActivity() {
                                 tournamentWaits = tournamentWaits,
                                 ratingsRevision = ratingsRevision,
                                 tournamentExtrasRunning = tournamentExtrasRunning,
+                                tournamentView = tournamentView,
+                                onTournamentSort = tournamentsModel::sortBy,
+                                onToggleActiveOnly = tournamentsModel::toggleActiveOnly,
                                 // Ratas vie asetuksiin omalle reitilleen, ei välilehdelle:
                                 // paluu palaa tähän ruutuun eikä Info-listaan (4.9.2026).
                                 onOpenSettings = { navController.navigate(SETTINGS_ROUTE) },
@@ -765,6 +784,35 @@ class MainActivity : FragmentActivity() {
                                 onOpenMessages = { openTab(DgTab.Messages) },
                                 markCount = markCount,
                                 onOpenMarks = { navController.navigate(MARKS_ROUTE) },
+                                // Vain versiorivi kuittaa merkin, Infon Changes ei (10.12.2026).
+                                onOpenChanges = {
+                                    container.versionBadge.acknowledge()
+                                    navController.navigate(CHANGES_ROUTE)
+                                },
+                            )
+                        }
+
+                        // Muutosloki versioriviltä (29.11.2026): kiinteä teksti assetsista,
+                        // ei verkkoa eikä näkymämallia.
+                        composable(CHANGES_ROUTE) {
+                            ChangesScreen(onBack = { navController.popBackStack() })
+                        }
+
+                        // App Help laudan päältä (4.12.2026): ahtaan näytön ilmoitus avaa sen
+                        // jakson auki, ja paluu vie laudalle. Ruudun nimen linkit vievät
+                        // välilehdelle tai asetuksiin kuten Infon App Helpissä.
+                        composable(HELP_ROUTE) {
+                            HelpScreen(
+                                onBack = { navController.popBackStack() },
+                                initialQuestion = R.string.help_q_small_screen,
+                                onOpenLink = { link ->
+                                    when (link) {
+                                        is HelpLink.Tab -> openTab(link.tab)
+                                        is HelpLink.Info -> openTab(DgTab.Info)
+                                        HelpLink.Settings -> navController.navigate(SETTINGS_ROUTE)
+                                        is HelpLink.Section -> Unit
+                                    }
+                                },
                             )
                         }
 
@@ -818,6 +866,7 @@ class MainActivity : FragmentActivity() {
                                     phraseBook = container.phraseBook,
                                     reminders = container.reminders,
                                     marks = container.marks,
+                                    chatStore = container.archivedChats,
                                 )
                             )
                             val queue by messagesModel.queue.collectAsStateWithLifecycle()
@@ -846,6 +895,9 @@ class MainActivity : FragmentActivity() {
                             }
                             val fresh by messagesModel.fresh.collectAsStateWithLifecycle()
                             val filter by messagesModel.filter.collectAsStateWithLifecycle()
+                            // Järjestys luetaan säilöstä kerran ja kirjoitetaan jokaisesta
+                            // napautuksesta; asetusten tuonti näkyy seuraavalla avauksella.
+                            var inboxOrder by remember { mutableStateOf(container.inboxOrder.get()) }
                             LaunchedEffect(pendingConversation) {
                                 pendingConversation?.let {
                                     messagesModel.filterChanged(it)
@@ -1020,6 +1072,11 @@ class MainActivity : FragmentActivity() {
                                 onQuoteChange = messagesModel::quoteChanged,
                                 filter = filter,
                                 onFilterChange = messagesModel::filterChanged,
+                                order = inboxOrder,
+                                onOrderChange = { order ->
+                                    container.inboxOrder.save(order)
+                                    inboxOrder = order
+                                },
                                 fresh = fresh,
                                 replyTargetId = replyTarget?.id,
                                 onMessageClick = messagesModel::openReply,
@@ -1099,6 +1156,7 @@ class MainActivity : FragmentActivity() {
                                     // Listojen taitto muistetaan laitteella (21.9.2026).
                                     foldStore = container.loungeFold,
                                     ratings = container.playerRatings,
+                                    starts = container.tournamentStarts,
                                 )
                             )
                             val state by loungeModel.state.collectAsStateWithLifecycle()
@@ -1319,6 +1377,8 @@ class MainActivity : FragmentActivity() {
                                 // Katkohistoria: kaksi virtaa kannasta, ei näkymämallia
                                 // eikä verkkoa. Ottelumuisti nimeää ottelun kuten
                                 // merkityillä asemilla.
+                                InfoSection.Changes -> ChangesScreen(onBack = { closeSection() })
+
                                 InfoSection.Drops -> {
                                     val drops by remember { container.drops.observeNewestFirst() }
                                         .collectAsStateWithLifecycle(initialValue = emptyList())
@@ -1436,11 +1496,16 @@ class MainActivity : FragmentActivity() {
                             }
                             var diceSubmitTap by remember { mutableStateOf(container.diceSubmit.get()) }
                             var diceSwapTap by remember { mutableStateOf(container.diceSwap.get()) }
+                            var higherDieFirst by remember { mutableStateOf(container.higherDieFirst.get()) }
                             var diceRollTap by remember { mutableStateOf(container.diceRoll.get()) }
                             var nextOnDice by remember { mutableStateOf(container.nextOnDice.get()) }
                             var boardExtras by remember { mutableStateOf(container.boardExtras.get()) }
                             var swapDiceShown by remember { mutableStateOf(container.boardExtras.swapDice()) }
                             var skipGameShown by remember { mutableStateOf(container.boardExtras.skipGame()) }
+                            var rollDiceShown by remember { mutableStateOf(container.boardExtras.rollDice()) }
+                            var doubleShown by remember { mutableStateOf(container.boardExtras.double()) }
+                            var submitMoveShown by remember { mutableStateOf(container.boardExtras.submitMove()) }
+                            var fewestButtons by remember { mutableStateOf(container.boardExtras.fewest()) }
                             var moveArrows by remember { mutableStateOf(container.moveArrows.get()) }
                             var opponentArrows by remember { mutableStateOf(container.moveArrows.opponent()) }
                             var pointPress by remember { mutableStateOf(container.pointPress.get()) }
@@ -1467,7 +1532,9 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
 
+                            val versionNew by container.versionBadge.unseen.collectAsStateWithLifecycle()
                             SettingsScreen(
+                                versionNew = versionNew,
                                 siteBoard = container.siteSettings.get(),
                                 // Tuonti kirjoittaa säilöt, ja uudelleenluonti lukee ne kaikkiin
                                 // tiloihin kerralla (28.9.2026), koska tilat ovat `remember`eitä.
@@ -1586,6 +1653,16 @@ class MainActivity : FragmentActivity() {
                                     container.diceSwap.save(enabled)
                                     diceSwapTap = enabled
                                 },
+                                higherDieFirst = higherDieFirst,
+                                // Vain versiorivi kuittaa merkin, Infon Changes ei (10.12.2026).
+                                onOpenChanges = {
+                                    container.versionBadge.acknowledge()
+                                    navController.navigate(CHANGES_ROUTE)
+                                },
+                                onHigherDieFirstChange = { enabled ->
+                                    container.higherDieFirst.save(enabled)
+                                    higherDieFirst = enabled
+                                },
                                 diceRollTap = diceRollTap,
                                 onDiceRollTapChange = { enabled ->
                                     container.diceRoll.save(enabled)
@@ -1610,6 +1687,42 @@ class MainActivity : FragmentActivity() {
                                 onSkipGameShownChange = { shown ->
                                     container.boardExtras.saveSkipGame(shown)
                                     skipGameShown = shown
+                                },
+                                rollDiceShown = rollDiceShown,
+                                onRollDiceShownChange = { shown ->
+                                    container.boardExtras.saveRollDice(shown)
+                                    rollDiceShown = shown
+                                },
+                                doubleShown = doubleShown,
+                                onDoubleShownChange = { shown ->
+                                    container.boardExtras.saveDouble(shown)
+                                    doubleShown = shown
+                                },
+                                submitMoveShown = submitMoveShown,
+                                onSubmitMoveShownChange = { shown ->
+                                    container.boardExtras.saveSubmitMove(shown)
+                                    submitMoveShown = shown
+                                },
+                                fewestButtons = fewestButtons,
+                                onFewestButtonsChange = { on ->
+                                    // Esiasetus kuten teema (Tommin valinta 3.12.2026): päälle
+                                    // kytkettynä se muistaa nykyiset kytkimet ja kirjoittaa omansa,
+                                    // pois kytkettynä se palauttaa muistetut, paitsi ne joita
+                                    // pelaaja on sillä välin itse muuttanut ([leaveFewest]).
+                                    // Sama teko kuin laudan ilmoituksella ([TapToPlay], 4.12.2026).
+                                    if (on != fewestButtons) {
+                                        val next = container.tapToPlay.set(on)
+                                        boardExtras = next.extras
+                                        swapDiceShown = next.swapDice
+                                        skipGameShown = next.skipGame
+                                        rollDiceShown = next.rollDice
+                                        doubleShown = next.double
+                                        submitMoveShown = next.submitMove
+                                        diceRollTap = next.rollTap
+                                        diceSubmitTap = next.submitTap
+                                        diceSwapTap = next.swapTap
+                                        fewestButtons = on
+                                    }
                                 },
                                 portraitLock = portraitLock,
                                 onPortraitLockChange = { enabled ->
@@ -1830,6 +1943,7 @@ class MainActivity : FragmentActivity() {
                                     // funktio eikä arvo, ks. `BoardViewModel`.
                                     playForcedSteps = { container.forcedSteps.get() },
                                     playGreedyBearoff = { container.greedyBearoff.get() },
+                                    higherDieFirst = { container.higherDieFirst.get() },
                                     opponentArrowsOn = { container.moveArrows.opponent() },
                                     self = { container.credentials.get()?.login },
                                     playPath = playPath,
@@ -1856,6 +1970,11 @@ class MainActivity : FragmentActivity() {
                             // istunnon kokonaan. Tunnusten poisto on TopViewModelin työ,
                             // koska se omistaa tunnusvaraston.
                             SignOutOnExpiry(state, container, topModel, navController)
+                            // Lautaruutu koostuu uudestaan asetusruudusta palatessa, joten
+                            // kytkimen muutos kesken vuoron luetaan tässä. Ks. `higherDieFirstSetting`.
+                            LaunchedEffect(Unit) {
+                                boardModel.higherDieFirstSetting(container.higherDieFirst.get())
+                            }
                             LaunchedEffect(state) {
                                 val current = state
                                 // Sivuston oma `To Top` vie Top Pagelle, ja lautanäkymä
@@ -1951,6 +2070,11 @@ class MainActivity : FragmentActivity() {
                             } else {
                                 container.boardStyle.get()
                             }
+                            // Laudalta kytketty Tap to play (4.12.2026) muuttaa säilöjä, joista
+                            // alla luetaan piirtohetkellä. Laskuri luetaan kutsussa
+                            // (`TapToPlayUi.rev`), joten sen kasvu koostaa kutsun uudestaan ja
+                            // napit ja napautukset vaihtuvat heti.
+                            var buttonsRev by remember { mutableStateOf(0) }
                             BoardScreen(
                                 state = state,
                                 pending = pending,
@@ -2000,6 +2124,25 @@ class MainActivity : FragmentActivity() {
                                 boardExtras = container.boardExtras.get(),
                                 swapDiceShown = container.boardExtras.swapDice(),
                                 skipGameShown = container.boardExtras.skipGame(),
+                                rollDiceShown = container.boardExtras.rollDice(),
+                                doubleShown = container.boardExtras.double(),
+                                submitMoveShown = container.boardExtras.submitMove(),
+                                // Ahtaan näytön ilmoitus (Tommin valinnat 4.12.2026,
+                                // `docs/UI.md` › *Ahdas näyttö ohjaa Tap to playhin*).
+                                tapToPlay = TapToPlayUi(
+                                    rev = buttonsRev,
+                                    on = container.tapToPlay.isOn(),
+                                    hintSeen = container.smallScreenHint.seen(),
+                                    onSet = { on ->
+                                        container.tapToPlay.set(on)
+                                        buttonsRev++
+                                    },
+                                    onHintSeen = {
+                                        container.smallScreenHint.saveSeen()
+                                        buttonsRev++
+                                    },
+                                    onOpenHelp = { navController.navigate(HELP_ROUTE) },
+                                ),
                                 moveArrows = container.moveArrows.get(),
                                 pointPress = container.pointPress.get(),
                                 // Kolahdus vain Wood-teemassa, ja silloinkin oma kytkin päättää.

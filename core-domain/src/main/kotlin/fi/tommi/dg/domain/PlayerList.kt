@@ -11,9 +11,9 @@ data class PlayerList(
     val players: List<PlayerRow>,
     /**
      * Sivun omat lajittelu- ja sivutuslinkit järjestyksessä ja sivun omilla sanoilla
-     * (*Sort By Name*, *Next 100*). Näitä ei luokitella lajittelijoiksi ja sivuttajiksi,
-     * koska ero olisi luettava linkin tekstistä eli arvattava; ruutu näyttää ne rivinä
-     * sellaisenaan.
+     * (*Sort By Name*, *Next 100*). Malli ei luokittele niitä. Ruutu tekee sen 29.11.2026
+     * alkaen sanasta *Sort By* (`LoungeScreen.playerSortLabel`), ja tunnistamaton linkki
+     * näkyy sellaisenaan.
      */
     val links: List<PlayerListLink>,
 )

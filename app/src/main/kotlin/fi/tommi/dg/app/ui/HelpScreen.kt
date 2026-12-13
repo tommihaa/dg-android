@@ -94,6 +94,8 @@ fun HelpScreen(
     modifier: Modifier = Modifier,
     /** Ruudun nimen linkki: välilehti, Infon rivi tai Settings. Jaksoviittaukset hoidetaan täällä. */
     onOpenLink: (HelpLink) -> Unit = {},
+    /** Kysymys joka avataan ja vieritetään esiin heti, esim. laudan ahtaan näytön ilmoituksesta. */
+    @StringRes initialQuestion: Int? = null,
 ) {
     val context = LocalContext.current
     // Nimet luetaan kerran kaikista merkkijonoista, jotta linkin kohde ratkeaa samasta
@@ -108,8 +110,8 @@ fun HelpScreen(
     val scroll = rememberScrollState()
     var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val itemCoords = remember { mutableMapOf<Int, LayoutCoordinates>() }
-    var open by rememberSaveable { mutableStateOf<Int?>(null) }
-    var scrollTo by remember { mutableStateOf<Int?>(null) }
+    var open by rememberSaveable { mutableStateOf(initialQuestion) }
+    var scrollTo by remember { mutableStateOf(initialQuestion) }
     // Jaksoviittaus avaa jakson ja vierittää sen kysymysrivin ruudun ylälaitaan. Vieritys
     // odottaa että edellisen jakson sulkeutuminen on animoitu, koska se siirtää kohdetta.
     LaunchedEffect(scrollTo) {
@@ -281,6 +283,7 @@ internal val HELP_GROUPS = listOf(
             HelpItem(R.string.help_q_about, R.string.help_a_about),
             HelpItem(R.string.help_q_encryption, R.string.help_a_encryption),
             HelpItem(R.string.help_q_site_only, R.string.help_a_site_only),
+            HelpItem(R.string.help_q_report, R.string.help_a_report),
         ),
     ),
     HelpGroup(
@@ -450,6 +453,44 @@ internal fun CharSequence.helpStyled(
                         source.getSpanEnd(span),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Ruudun selite App Helpin tyylillä (Tommin tilaukset 4.12.2026: Settings *"App help- ja
+ * Changes-tyyliin"*, sitten seitsemän muuta selitettä). Ruudun nimet merkitään `strings.xml`:ään
+ * `<b>`-merkinnällä ja piirretään [helpBoldStyle]llä, värisanat omalla sävyllään.
+ * `stringResource` pudottaisi merkinnät, joten teksti luetaan `getText`illä.
+ */
+@Composable
+internal fun namesStyled(@StringRes id: Int): AnnotatedString =
+    LocalContext.current.resources.getText(id).helpStyled(helpBoldStyle(), helpHeadingStyle(), dgDark())
+
+/**
+ * Argumentein muotoiltavan merkkijonon `<b>`-nimet. Android pudottaa merkinnät muotoillessaan,
+ * joten nimet luetaan muotoilemattomasta resurssista ja väritetään [withNames]illa.
+ */
+@Composable
+internal fun boldNamesOf(@StringRes id: Int): List<String> {
+    val raw = LocalContext.current.resources.getText(id)
+    if (raw !is Spanned) return emptyList()
+    return raw.getSpans(0, raw.length, StyleSpan::class.java)
+        .filter { it.style == Typeface.BOLD }
+        .map { raw.subSequence(raw.getSpanStart(it), raw.getSpanEnd(it)).toString() }
+}
+
+/** Jokainen [names]-nimen esiintymä [style]llä; muut tyylit säilyvät. */
+internal fun AnnotatedString.withNames(names: List<String>, style: SpanStyle): AnnotatedString {
+    val source = this
+    return buildAnnotatedString {
+        append(source)
+        for (name in names) {
+            var at = source.text.indexOf(name)
+            while (name.isNotEmpty() && at >= 0) {
+                addStyle(style, at, at + name.length)
+                at = source.text.indexOf(name, at + name.length)
             }
         }
     }

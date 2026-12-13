@@ -15,6 +15,10 @@ import fi.tommi.dg.data.MessageArchive
 import fi.tommi.dg.data.ReminderBook
 import fi.tommi.dg.domain.ArchiveImport
 import fi.tommi.dg.domain.readArchiveJson
+import fi.tommi.dg.domain.readCapturedPagesJson
+import fi.tommi.dg.domain.CapturedPagesImport
+import fi.tommi.dg.scrape.PageMessages
+import fi.tommi.dg.app.session.ArchivedChatStore
 import fi.tommi.dg.domain.FormSubmission
 import fi.tommi.dg.domain.InviteChoice
 import fi.tommi.dg.domain.Message
@@ -357,6 +361,12 @@ class MessagesViewModel(
     private val reminders: ReminderBook,
     /** Merkityt asemat, viennin ja tuonnin osana 20.10.2026 alkaen. Pakollinen samasta syystä. */
     private val marks: MarkBook,
+    /**
+     * Kerran luetut chat-sivut, sama säilö kuin laudalla (13.12.2026). Selaimesta tuotu
+     * lautasivu tunnistetaan samalla avaimella, joten sama sivu ei kirjoitu kahdesti
+     * vaikka selain olisi näyttänyt sen kahdesti eri hetkellä.
+     */
+    private val chatStore: ArchivedChatStore = ArchivedChatStore.inMemory(),
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
@@ -580,7 +590,7 @@ class MessagesViewModel(
      */
     suspend fun importJson(text: String) {
         _import.value = when (val read = withContext(io) { readArchiveJson(text) }) {
-            ArchiveImport.NotAnArchive -> ImportUiState.NotAnArchive
+            ArchiveImport.NotAnArchive -> importCapturedPages(text)
             is ArchiveImport.Read -> {
                 val file = read.file
                 val account = file.account ?: self()
@@ -601,6 +611,57 @@ class MessagesViewModel(
                 )
             }
         }
+    }
+
+    /**
+     * Selaimessa talteen otetut sivut (13.12.2026, `docs/AVOIMET.md` › Selaimessa luetut
+     * viestit arkistoon). Jokainen sivu jäsennetään samalla koonnilla kuin laudalla
+     * ([PageMessages.read]), ja saapumishetki on hetki jolloin selain näytti sivun.
+     *
+     * Viestit kirjataan kirjautuneelle, koska selain ei kerro tiliä. Sivu jolla ei ollut
+     * viestiä lasketaan lukukelvottomaksi: skripti tallentaa vain viestin kantavia sivuja,
+     * joten tyhjä sivu on joko jäsentimen tai skriptin vika, eikä se saa olla hiljainen.
+     * Sivuston ilmoitus ohitetaan kuten jonon haussa (Tommin päätös 16.8.2026).
+     */
+    private suspend fun importCapturedPages(text: String): ImportUiState {
+        val read = withContext(io) { readCapturedPagesJson(text) }
+        if (read !is CapturedPagesImport.Read) return ImportUiState.NotAnArchive
+        val account = self()
+        var added = 0
+        var alreadyHere = 0
+        var unreadable = read.unreadable
+        for (page in read.pages) {
+            val result = withContext(io) {
+                PageMessages.read(page.html, account, page.capturedAtEpochMillis)
+            }
+            when (result) {
+                is PageMessages.Result.Chat -> {
+                    val key = ArchivedChatStore.key(result.pageKey, result.message.body)
+                    if (chatStore.get(key) != null) {
+                        alreadyHere++
+                    } else {
+                        val n = withContext(io) { archive.addMissing(listOf(result.message), account) }
+                        if (n > 0) added += n else alreadyHere++
+                        chatStore.put(key, result.message.id)
+                    }
+                }
+                is PageMessages.Result.Inbox -> {
+                    val n = withContext(io) { archive.addMissing(listOf(result.message), account) }
+                    if (n > 0) added += n else alreadyHere++
+                }
+                is PageMessages.Result.Announcement -> Unit
+                PageMessages.Result.None -> unreadable++
+            }
+        }
+        return ImportUiState.Done(
+            messages = added,
+            reminders = 0,
+            phrases = 0,
+            marks = 0,
+            alreadyHere = alreadyHere,
+            unreadable = unreadable,
+            otherAccount = null,
+        )
     }
 
     fun importDismissed() {
@@ -953,6 +1014,7 @@ class MessagesViewModel(
         private val phraseBook: PhraseBook,
         private val reminders: ReminderBook,
         private val marks: MarkBook,
+        private val chatStore: ArchivedChatStore,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -967,6 +1029,7 @@ class MessagesViewModel(
                 phraseBook = phraseBook,
                 reminders = reminders,
                 marks = marks,
+                chatStore = chatStore,
             ) as T
     }
 }

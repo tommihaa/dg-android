@@ -98,6 +98,9 @@ fun BusyDeco(modifier: Modifier, style: BusyStyle) = when (style) {
     BusyStyle.HOURGLASS -> DecoHourglass(modifier)
     BusyStyle.LAUREL_GROW -> BusyLaurel(modifier, grow = true)
     BusyStyle.LAUREL_SHIMMER -> BusyLaurel(modifier, grow = false)
+    // Sydänkäyrät saavat decon värit samoilla muodoilla (10.12.2026); rattaita ei lisätty.
+    BusyStyle.HEART_TRACE -> decoBare().let { BusyHeartTrace(modifier, line = it.gold, tip = it.cream) }
+    BusyStyle.HEART_SNAKE -> decoBare().let { BusyHeartSnake(modifier, it.gold, it.brass, Deco.Ink, it.cream) }
     BusyStyle.RANDOM -> error("RANDOM ratkaistaan BusyIndicatorissa")
 }
 

@@ -60,6 +60,7 @@ class I18nGuardTest {
     private val allowedConcat = listOf(
         // Lajittelunapin suuntanuoli: symboli, ei sana.
         "TopScreen.kt" to "stringResource(column.labelRes) + when",
+        "MessagesScreen.kt" to "stringResource(label) + when",
         // Tähti on sivuston oma Crawford-merkki pisteluvun perässä, sama kaikilla kielillä.
         "BoardScreen.kt" to "stringResource(R.string.board_score_away, away) + star",
         // Manuaalin numerointi (A, A.1) edeltää otsikkoa kaikilla kielillä.

@@ -52,6 +52,20 @@ const val SETTINGS_ROUTE = "settings"
 const val MARKS_ROUTE = "marks"
 
 /**
+ * Muutosloki omana ruutunaan (Tommin tilaus 29.11.2026). Sisäänkäynti on versiorivi Top
+ * Pagella ja asetuksissa, joten ruutu on välilehtien ulkopuolella kuten [MARKS_ROUTE].
+ * Infon rivi avaa saman ruudun välilehden sisällä.
+ */
+const val CHANGES_ROUTE = "changes"
+
+/**
+ * App Help laudan päällä omana ruutunaan (4.12.2026): laudan ahtaan näytön ilmoitus avaa sen
+ * suoraan jaksoon *How do I play on a small screen?*, ja paluu vie takaisin laudalle eikä
+ * Infon listaan. Infon oma App Help on yhä välilehden sisällä.
+ */
+const val HELP_ROUTE = "help"
+
+/**
  * Viestiarkisto ja jonon haku.
  *
  * Parametriton, ja se on tässä ruudussa erityisen tarkoituksellista: jonon polku **ei** kulje

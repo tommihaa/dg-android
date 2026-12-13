@@ -2,14 +2,19 @@ package fi.tommi.dg.app.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -33,6 +41,10 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import android.graphics.BitmapFactory
+import fi.tommi.dg.app.BoardSnapshot
+import fi.tommi.dg.app.LastBoardLayout
+import fi.tommi.dg.app.ProblemReport
 import fi.tommi.dg.app.R
 
 /**
@@ -73,6 +85,8 @@ enum class InfoSection(
      * asti, ja `SETTINGS_ROUTE` on nyt sen ainoa kohde.
      */
     Help(R.string.info_help_label, R.string.info_help_summary, InfoOrigin.App),
+    /** Muutosloki hakuineen (Tommin tilaus 29.11.2026), manuaalin perässä, ks. [ChangesScreen]. */
+    Changes(R.string.info_changes_label, R.string.info_changes_summary, InfoOrigin.App),
     /**
      * Katkohistoria (Tommin tilaus 18.9.2026). Heti manuaalin perässä, koska se on
      * sovelluksen omaa tietoa kuten manuaali, ja ennen sivuston sivuja.
@@ -134,6 +148,10 @@ fun InfoScreen(
     // Kenttä on ruudun omaa tilaa: haku ei lähetä mitään sivustolle App Helpin osalta, ja
     // DG Helpin nouto pyydetään erikseen ensimmäisellä merkillä.
     var query by rememberSaveable { mutableStateOf("") }
+    // Raportin teksti esikatselua varten; null kun esikatselu on kiinni.
+    var report by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    report?.let { text -> ProblemReportDialog(text = text, onClose = { report = null }) }
     Scaffold(
         modifier = modifier,
         // Läpinäkyvä, jotta ruudun tausta ja sen kuvio näkyvät läpi: ne
@@ -187,6 +205,17 @@ fun InfoScreen(
                 // Pelaajien kartta Linksin perässä (Tommin valinta 9.10.2026 kahdesta
                 // laitekaappauksesta, toinen oli linkki Loungen Players-jaksossa). Ei
                 // [InfoSection], koska rivi ei porraudu ruutuun vaan avaa selaimen.
+                // Ongelmaraportti muutoslokin perässä (Tommin valinta 3.12.2026, `ProblemReport`).
+                // Ei [InfoSection], koska rivi ei porraudu ruutuun vaan avaa esikatselun.
+                if (section == InfoSection.Changes) {
+                    InfoRow(
+                        label = stringResource(R.string.report_label),
+                        summary = stringResource(R.string.report_summary),
+                        origin = InfoOrigin.App,
+                        onClick = { report = ProblemReport.create(context) },
+                    )
+                    HorizontalDivider()
+                }
                 if (section == InfoSection.SiteLinks) {
                     InfoRow(
                         label = stringResource(R.string.players_map_label),
@@ -405,7 +434,7 @@ private fun InfoHitRow(
 }
 
 /** Hakusanojen esiintymät korostettuina, kirjainkoosta välittämättä; [base]n tyylit säilyvät. */
-private fun highlighted(base: AnnotatedString, words: List<String>, style: SpanStyle): AnnotatedString =
+internal fun highlighted(base: AnnotatedString, words: List<String>, style: SpanStyle): AnnotatedString =
     buildAnnotatedString {
         append(base)
         val text = base.text
@@ -417,3 +446,123 @@ private fun highlighted(base: AnnotatedString, words: List<String>, style: SpanS
             }
         }
     }
+
+/**
+ * Ongelmaraportin esikatselu ja lähetys (Tommin valinnat 3.12.2026, `docs/UI.md` › Ongelmaraportti
+ * Infossa). Ylhäällä kenttä kuvaukselle, sen alla viimeisen laudan kuva rastilla ja koko teksti
+ * luettavana. *Email* avaa sähköpostisovelluksen osoitteella [ProblemReport.ADDRESS]; lähetys on
+ * käyttäjän teko siellä. Kuva luetaan kerran dialogin avautuessa, joten se on sama joka lähtee.
+ */
+@Composable
+private fun ProblemReportDialog(text: String, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val subject = stringResource(R.string.report_subject)
+    val chooser = stringResource(R.string.report_share_title)
+    var description by rememberSaveable { mutableStateOf("") }
+    // Kuva vain kun lauta on näkynyt tämän käynnistyksen aikana, jotta kuva ja tekstin
+    // *Last board* -rivit kertovat samasta laudasta. Välimuistissa voi olla edellisen
+    // käynnistyksen kuva, ja silloin teksti sanoisi ettei lautaa ole näytetty.
+    val pictureFile = remember {
+        BoardSnapshot.file(context).takeIf { it.isFile && LastBoardLayout.value != null }
+    }
+    val picture = remember(pictureFile) {
+        pictureFile?.let { runCatching { BitmapFactory.decodeFile(it.path)?.asImageBitmap() }.getOrNull() }
+    }
+    var attach by rememberSaveable { mutableStateOf(true) }
+    // Useampi sähköpostisovellus ilman oletusta: valitaan tässä eikä järjestelmän valikossa,
+    // ks. [ProblemReport.mailApps].
+    var choices by remember { mutableStateOf<List<ProblemReport.MailApp>?>(null) }
+    val send: (String?) -> Unit = { pkg ->
+        ProblemReport.email(
+            context,
+            ProblemReport.body(description, text),
+            subject,
+            pictureFile.takeIf { attach && picture != null },
+            pkg,
+            chooser,
+        )
+        onClose()
+    }
+    choices?.let { apps ->
+        AlertDialog(
+            onDismissRequest = { choices = null },
+            title = { Text(stringResource(R.string.report_choose_app)) },
+            text = {
+                Column {
+                    apps.forEach { app ->
+                        TextButton(onClick = { send(app.packageName) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(app.label, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { choices = null }) { Text(stringResource(R.string.report_close)) }
+            },
+        )
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.report_label)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text(stringResource(R.string.report_what_happened)) },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (picture != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = attach, onCheckedChange = { attach = it })
+                        Text(
+                            text = stringResource(R.string.report_attach_picture),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.clickable { attach = !attach },
+                        )
+                    }
+                    if (attach) {
+                        Image(
+                            bitmap = picture,
+                            contentDescription = stringResource(R.string.report_attach_picture),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(
+                        if (picture != null) R.string.report_explain_picture else R.string.report_explain,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                SelectionContainer {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val apps = ProblemReport.mailApps(context)
+                    val direct = ProblemReport.directMailApp(context, apps)
+                    if (direct != null || apps.isEmpty()) send(direct) else choices = apps
+                },
+            ) {
+                Text(stringResource(R.string.report_email))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onClose) { Text(stringResource(R.string.report_close)) }
+        },
+    )
+}

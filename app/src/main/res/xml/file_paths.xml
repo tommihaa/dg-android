@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Vain viennin välimuistikansio: mikään muu sovelluksen tiedosto ei ole jaettavissa. -->
+<!-- Viennin välimuistikansio ja ongelmaraportin laudan kuva: mikään muu sovelluksen tiedosto ei ole jaettavissa. -->
 <paths>
     <cache-path name="exports" path="exports/" />
+    <cache-path name="report" path="report/" />
 </paths>

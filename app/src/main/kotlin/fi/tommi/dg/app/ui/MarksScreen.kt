@@ -91,7 +91,7 @@ fun MarksScreen(
             item {
                 SelectionContainer {
                     Text(
-                        text = stringResource(R.string.marks_explain),
+                        text = namesStyled(R.string.marks_explain),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

@@ -97,7 +97,7 @@ internal fun SettingsTransferGroup(transfer: SettingsTransfer, onImported: () ->
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
         Text(
-            text = stringResource(R.string.settings_transfer_explain),
+            text = namesStyled(R.string.settings_transfer_explain),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
@@ -219,7 +219,9 @@ private fun labelFor(file: String): Int = when (file) {
     "dg_board_extras" -> R.string.settings_board_extras_toggle
     "dg_rarity" -> R.string.settings_rarity
     "dg_match_order" -> R.string.settings_transfer_match_order
+    "dg_tournament_list_view" -> R.string.settings_transfer_tournament_order
     "dg_message_filter" -> R.string.settings_transfer_message_filter
+    "dg_inbox_order" -> R.string.settings_transfer_inbox_order
     "dg_portrait_lock" -> R.string.settings_portrait_lock_toggle
     "dg_board_rotation" -> R.string.settings_board_rotates_toggle
     "dg_full_screen" -> R.string.settings_full_screen_toggle

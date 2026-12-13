@@ -4057,8 +4057,21 @@ yhdistelmän: *"B, C ja Find me-nappi Round bariin mukaan"*. Kierroshypyt jäiv�
   Piirto skaalataan kerroksessa ja koko ilmoitetaan skaalattuna, joten tuhatta solua ei
   koosteta uudelleen joka kuvalla. Ensimmäisessä versiossa tunnistin oli kaaviossa itsessään,
   ja loitonnettu kaavio kutistui niin pieneksi ettei lähennys osunut siihen. Tommi huomasi
-  tämän käsikokeilussa. Tunnistin on nyt koko luettelon päällä, ja se lukee eleen
-  alkuvaiheessa kun sormia on kaksi. Yhden sormen veto jää vieritykselle.
+  tämän käsikokeilussa. Tunnistin siirrettiin koko luettelon päälle.
+
+  **Nipistys vaihtui nappeihin 2.12.2026 (Tommin päätös).** Tommi: *"kaaviossa zoom in ja out
+  ei toimi luotettavasti"*. Nipistys toimi vain hitaasti ja kun sormia ei liikuttanut heti.
+  Laitemittaus (mittausloki asennettuna, neljä kahden sormen elettä) löysi kaksi syytä.
+  Ensinnäkin sormien alla pidettävän kohdan vierityskorjaus rajattiin edellisen kuvan mittoihin:
+  kaavio oli jo kasvanut mutta vierityksen raja ei, ja korjauksesta toteutui 13–65 %. Nopeassa
+  eleessä yhden kuvan askel on isompi, joten leikkautuvaa oli enemmän. Toiseksi heti liikkuva
+  ensimmäinen sormi ehti aloittaa vierityksen ennen kuin toinen kosketti. Korjattu nipistys ei
+  toiminut laitteella lainkaan, eikä syytä mitattu, koska Tommi valitsi sen sijaan napit.
+  Paikka valittiin kolmesta (kierrospalkki, kelluvat napit, yläpalkki): **`+` ja `−` kelluvat
+  kaavion päällä oikeassa alakulmassa.** Painallus muuttaa kokoa 1,5-kertaisesti, joten
+  täydestä koosta pienimpään on kahdeksan painallusta, ja näkyvän kaavion keskikohta pysyy paikallaan (ruudun keskikohta valui loitonnetussa kaaviossa tyhjään).
+  Vierityskorjaus asetetaan vasta uuden koon mittauksen jälkeen (`ZoomAnchor`,
+  `requestItemTop`), jotta ensimmäinen syy ei koske nappejakaan.
 - **`Find me`** on palkin oikeassa päässä ja vie oman tunnuksen myöhäisimpään soluun
   keskitettynä, myös zoomattuna. Nappi puuttuu kun tunnusta ei ole kaaviossa.
 
@@ -7258,6 +7271,32 @@ asetusrivit ovat eri korkuisia selitteineen, joten rivitason raita teki ruudusta
 eikä auttanut löytämään ryhmää. Todennettu tabletilla vaaleassa teemassa molemmissa
 osioissa.
 
+### Asetusten selitteet App Helpin tyyliin (Tommin tilaus 4.12.2026)
+
+Tilaus: *"myös Settings-näkymä kaipaa väriä App help- ja Changes-tyyliin"*. Ryhmäotsikot olivat
+jo korostusvärillä, joten väri tuli selitteiden ruudun nimiin samalla tavalla kuin Changesissa:
+nimi merkitään `strings.xml`:ään `<b>`-merkinnällä ja piirretään `helpBoldStyle`llä
+(korostusväri, puolilihava). Selite luetaan `namesStyled`illä (`getText` ja `helpStyled`),
+koska `stringResource` pudottaisi merkinnän. Rarity-selitteen värisanat kulkevat saman
+funktion läpi, joten erillinen `explainStyled` poistui. Merkitty on 28 sovelluksen omaa
+selitettä molemmissa osioissa; sivuston omat tekstit jäivät ennalleen.
+
+Merkitessä löytyi vanhentunut viittaus: puuäänten selite nimesi kytkimen *Show which point
+I'm pressing on*, ruudulla se on *Show which point I'm pressing*. Vartija:
+`HelpConsistencyTest.selitteidenLihavoidutNimetOvatRuudulla` (nimi on ruudulla tai sivuston
+poikkeuslistassa, ja merkitty selite kulkee `namesStyled`in kautta).
+
+**Seitsemän muuta selitettä samana päivänä** (Tommin kysymys *"oliko muita näkymiä mihin
+tyylimuutos toisi selkeyttä"*, valinta *"Kaikki seitsemän"*). Haku kävi läpi Helpin ja
+Settingsin ulkopuoliset pitkät merkkijonot. Valituiksi tulivat laudan Tap to play -ehdotus ja
+-selitys, viestiruudun lähetysselite (*Next Game*, *To Top*), Marks (*View*, *Remove*), Players
+(*Previous 100*, *Next 100*), Loungen ilmoittautumisen vahvistus (*Cancel Signup*) ja Top Pagen
+kesken jäänyt lähetys (*Open the match*). Pois jäivät virheilmoitukset, joiden ainoa nimi on
+*Refresh* tai sivuston nimi: korostusvärinen sana dialogissa näyttäisi linkiltä. Loungen
+vahvistus muotoillaan argumentein, jolloin Android pudottaa merkinnän, joten nimet poimitaan
+muotoilemattomasta resurssista (`boldNamesOf`) ja väritetään valmiista tekstistä (`withNames`).
+Funktio `settingsStyled` siirtyi samalla `HelpScreen.kt`:hen nimellä `namesStyled`.
+
 ### Katkohistoria Info-välilehdellä (Tommin tilaus 18.9.2026)
 
 Info-välilehden rivi *Connection drops* heti *App Help*in perässä, ja sen takana lista
@@ -7760,6 +7799,19 @@ ilmaistuna"* (valinta: luku paikallaan, väri roolipelien esineharvinaisuuden mu
 - **`With whom` ja `Count`** (Tommi 27.9.2026). Keskustelu kulkee kumpaankin suuntaan, joten
   *From whom* vaihtui. Määräsarake sai otsikon `Count` neljästä vaihtoehdosta (`#`, `Msgs`,
   `Messages`, `Count`), ja sarake levisi 28 dp:stä 40 dp:hen jotta otsikko mahtuu.
+
+### Pelaajalistan lajittelu sarakeotsikoista (Tommin valinta 4.12.2026)
+
+Tommin tilaus: *"Messages-näkymään sorttaus"*. Kolmesta (sarakeotsikot, Sort by -rivi,
+ketjun viestien järjestys) Tommi valitsi **sarakeotsikot**. Napautus otsikkoon *With whom*,
+*Count* tai *When last* järjestää listan sen mukaan, ja toinen napautus kääntää suunnan.
+Valittu otsikko on korostusvärillä, lihavoitu ja nuolella kuten turnauslistan Sort by.
+Ensimmäinen suunta: nimet A:sta (kirjainkoosta välittämättä, nimetön viimeisenä), määrä ja
+aika suurin ja uusin ensin. Tasapelissä uusin keskustelu ensin. Oletus on entinen *When last ↓*.
+Valinta muistetaan (`dg_inbox_order`, asetusten siirrossa *Inbox list order*). Lihavointi
+seuraa yhä uusinta keskustelua järjestyksestä riippumatta. Määräsarake leveni 40 dp:stä
+52 dp:hen, jotta *Count ↓* mahtuu. Todennettu Pixel 8a:lla 4.12.2026 (oletus, *Count ↓*,
+*With whom ↑* ja *↓*). Testit: `InboxOrderTest`.
 
 ### Pelaajakortin nimi ratingin mukaan (Tommin tilaus 24.9.2026, rajat 25.9.2026)
 
@@ -9492,6 +9544,108 @@ piirtämättä. Se on vanhaa käytöstä eikä tämän muutoksen seuraus, ja se 
 Kuvat: `raakasivut/kuori-12-11-xa2/` (ei versioitu): `ennen-xa2-oletukset.png`,
 `kokeilu-pienempi-lauta.png`, `korjaus-avausheitto.png`, `korjaus-players-paneeli.png`.
 
+### Pelaajakortit laudan sivumarginaalissa (Tommin valinta 3.12.2026)
+
+**Mistä.** Tommin tilaus: *"pelaajakortin score olisi aina näkyvillä"*. Kuorella Pixel 8a:lla
+pakotetuissa ko'oissa (natiivi 914, 780, 640 ja 592 dp leveä, sekä pystyssä että vaakana)
+score puuttui vain vaakalaudalta 640×360 ja 592×320 dp:ssä. Pystyssä kortit ovat laudan ylä-
+ja alapuolella, ja 780 dp:stä ylöspäin sivupaneeli mahtuu. Kapeissa ko'oissa laudan viereen
+jäi 85 dp (640) ja noin 105 dp (592) eli alle paneelin 150 dp:n rajan, ja lokerosarake oli
+43 dp eli alle nimien 60 dp:n rajan. Score oli silloin vain `Players`in takana.
+
+**Neljä vaihtoehtoa kaapattiin rinnakkain väliaikaisella koodilla**, ja Tommi valitsi toisen:
+1) away-luku muurilla pippien jatkona (`18a`), 2) pelaajakortit laudan sivumarginaalissa,
+3) `Players`-linkin teksti away-parina ja 4) lokerosarakkeen raja 36 dp:hen (teksti katkesi
+muotoon `18-a…`). Laudan kaventamista ei kokeiltu uudelleen, koska se hylättiin 12.11.2026
+(yllä). Kuvat `raakasivut/kuori-3-12-pieni/` (ei versioitu): `vertailu-640.png`,
+`vertailu-592.png`, `pysty-rinnakkain.png`, `vaaka-pino.png` ja kokeilun `kokeilu.patch`.
+
+**Mitä tehtiin.** Kun paneeli ei mahdu mutta ylijäävä leveys on vähintään
+`DgBoard.MARGIN_CARDS_MIN` (72 dp), laudan viereen piirretään pelkät pelaajakortit:
+vastustaja ylhäällä ja oma alhaalla, samalla puolella kuin paneeli olisi (kätisyys). Kortti on
+sama `PlayerPanelView` kuin paneelissa, joten nimi, nappulan väri, away-pari ja profiilin avaus
+ovat samat. Nimi pienenee yhdelle riville (enintään 70 %:iin, `NAME_FIT_MIN_SCALE`) ennen
+kuin se katkaistaan, sama keino kuin muurin pipeillä. Kokeilussa 85 dp:n kortti katkaisi
+`tommih`in muotoon `tom…`, ja ensimmäinen toteutus antoi nimelle kaksi riviä, jotka jakoivat
+sen kesken sanan (`tomm` / `ih`, todennuskaappaus 3.12.2026). Napit, linkit ja `Players` pysyvät kaistalla ennallaan, ja omistettu kuutio
+pysyy lokerosarakkeessa, koska kortin kuutio kuuluu paneeliin.
+
+**Kaanonin kannalta** tämä noudattaa 9.8.2026 periaatetta: kortit saavat vain ylijäävän
+leveyden, eikä lauta kapene. Uusi raja on silti toinen leveysmitta paneelin rajan rinnalla,
+eli juuri se jota 14.8.2026 kirjaus välttää. Tommi valitsi sen tietoisesti muurivaihtoehdon
+sijaan, jossa rajaa ei olisi tullut. Rajan alle jäävällä laitteella (alle 72 dp) ruutu on kuten
+ennen, eli score on `Players`in takana.
+
+### Vähimmät napit: esiasetus (Tommin valinnat 3.12.2026, toteutettu samana päivänä)
+
+**Mistä.** Korttien jälkeen Tommi kysyi, saako `Roll Dice`n piiloon, ja huomautti: *"double-nappiakaan
+ei taida tarvita jos klikkaa tuplauskuutiota"*. Sitten: *"voisi olla myös kytkin jolla saa
+vähimmän määrän nappeja kerralla päälle"*. Kapealla vaakaruudulla nappilaatikko peittää
+nappuloita (kuorikaappauksessa pisteen 19 viides ja pisteen 6 päällimmäinen), joten napit
+maksavat siellä lautaa.
+
+**Valinnat monivalinnasta.** Malli on **esiasetus kuten Theme**: kytkin asettaa yksittäiset
+kytkimet kerralla, ja pois kytkettynä se palauttaa entiset arvot. Yksittäisiä voi säätää
+jälkikäteen. Kytkin piilottaa neljä ryhmää, ja korvaava napautus kytkeytyy samalla päälle:
+
+| Piilotetaan | Korvaava reitti |
+|---|---|
+| `Roll Dice` | *Roll by tapping the opponent's dice* |
+| `Double` ja `Verify Double` | kuution napautus, jonka vahvistusdialogi rastittaa sivun Verify-ruudun |
+| `Submit Move` ja `Swap Dice` | *Submit the move by tapping the dice* ja *Swap the dice by tapping them* |
+| `Skip Game`, `Mark position`, `Reminders`, `Cube reminder` | nykyiset kytkimet (*Links on the board*) |
+
+Samalla tulevat yksittäiset kytkimet *Show Roll Dice*, *Show Double* ja *Show Submit Move*
+nykyisten *Show Swap Dice* ja *Show Skip Game* rinnalle, koska esiasetus asettaa yksittäisiä.
+
+**Ehto ennen toteutusta: nappi piiloutuu vain kun korvaava reitti on tällä laudalla olemassa.**
+Kytkin ei saa tehdä teosta mahdotonta. Auki on mittaus: onko vastustajan noppia laudalla joka
+kerta kun sivu tarjoaa `Roll Dice`n (esimerkiksi heti tuplauksen hyväksymisen jälkeen tai pelin
+alussa). Kuution napautuksen ja Verify-ruudun nykyinen kytkös on `cubeActionFor`: ilman rastia
+napautus näyttää vain kehotteen (`NEEDS_VERIFY`), joten dialogin on kannettava rasti
+`Double`n piiloutuessa. `Accept`, `Decline`, `Beaver!`, `Undo Move` ja `Resign` eivät kuulu
+piilotettaviin.
+
+**Mittaus ennen toteutusta (3.12.2026).** Raakasivuista ja fixtureista löytyi 2983 sisällöltään
+erilaista sivua, joilla on `Roll Dice`. Niistä 2979:llä laudalla on vastustajan heitto, ja
+neljällä ei ole noppia lainkaan. Kaikki neljä ovat sivuja heti oman tuplauksen hyväksymisen
+jälkeen: kolme `submit_Double`-sivua (`sessio-27-9-money-peli` 0055, `sessio-29-9-ackammon` 0072
+ja 0132) ja yksi `Accept_Beaver` (`sessio-27-9-money-peli` 0093). Pelin alussa nopat olivat aina
+laudalla. Ehto on siis tarpeen eikä vain varovaisuutta: niillä laudoilla `Roll Dice` jää näkyviin.
+
+**Mitä tehtiin.** *Links on the board* -osion ensimmäinen kytkin on *Fewest buttons* (oletus
+pois), ja osioon tulivat *Show Roll Dice*, *Show Double* ja *Show Submit Move*. Esiasetus
+kirjoittaa yhdeksän kytkintä (`ButtonSettings.FEWEST`): kuusi näkyvyyttä pois ja Playing-ryhmän
+kolme napautusta päälle. Se muistaa edeltävät arvot `dg_board_extras`-tiedostoon, ja pois
+kytkettynä `leaveFewest` palauttaa ne samalla periaatteella kuin teema: kytkin jonka pelaaja
+on sillä välin itse muuttanut jää hänen valinnakseen. Kuution napautuksella ei ole kytkintä,
+koska kuutio on aina tuplausnappi kun sivu tarjoaa tuplausta.
+
+**Missä suodatus tehdään.** Ehto on puhdas funktio `hiddenSubmits` laudan tilan vieressä
+(`BoardContent`), mutta toisin kuin `boardShown` se ei muuta piirrettävää lautaa. Kuutio,
+nopat ja vahvistusruutu lukevat tekonsa lomakkeesta, ja lomakkeen muuttaminen olisi vienyt
+kuutiolta tuplauksen ja nopilta heiton. Piilotettavat kulkevat `LocalHiddenSubmits`issä
+nappien piirtoon (`actionItems`), joka jättää napin ja piilotetun `Double`n ruudun pois
+(`shownForm`). Rastittamaton kuution napautus avaa silloin dialogin, jossa on sivun ruutu
+(`cubeVerifyInDialog`), ja kuittaus on käytössä vasta rastin jälkeen. Eleitä on yhä kolme.
+
+**Todennus.** `HiddenSubmitsTest` (ehdot, kuutiovastaukset, piirrettävä lomake),
+`FewestButtonsTest` (palautus ja pelaajan muutos) ja `BoardExtrasFewestTest` (säilö).
+
+Kuorikaappaus Pixel 8a:lla 3.12.2026 (`kuoriproxy.py`, fixture `move_roll_double.html`
+ottelutunnuksella 7000001: `Roll Dice`, `Double`, sivun Verify-ruutu ja vastustajan heitto 6–5).
+Esiasetus pois: natiivikoossa ja 640x360 dp:ssä napit ja `Verify Double` kuten ennen, ja
+kapealla vaakaruudulla nappilaatikko peitti pisteen 6 päällimmäisen nappulan. Esiasetus päällä:
+asetusruudussa kuusi näkyvyyttä pois, laudalla ei nappeja eikä ruutua, ja 640x360 dp:n
+keskikaistalle jäi pelkkä `Players`, jolloin pisteiden 6 ja 19 nappulat näkyivät kokonaan.
+Kuution napautus avasi kysymyksen `Double?` ruudulla `Verify Double`, ja kuittaus `Double` oli
+harmaa ennen rastia ja käytössä sen jälkeen. Kysymys peruttiin, eikä mitään lähetetty.
+Esiasetuksen pois kytkentä palautti pelaajan aiemmat arvot (lisälinkit, `Swap Dice` ja
+`Skip Game` pois, kolme napautusta päällä), mikä luettiin säilöstä `run-as`illa. Kuvat
+`raakasivut/kuori-3-12-vahimmat/` (ei versioitu), 01–10. Laite palautettiin: koko, tiheys,
+kierto ja proxy ennalleen. Säilöön jäivät uudet avaimet oletusarvoissaan ja esiasetuksen
+muisti (`fewest_before_*`).
+
 ### Swap Dice ja Skip Game omille kytkimilleen (Tommin päätös 12.11.2026)
 
 **Kaanonimuutos.** 9.10.2026 kirjaus sanoi, että lisälinkkien kytkin piilottaa vain sovelluksen
@@ -9574,3 +9728,299 @@ kaikille profiileille, eikä koodissa ole pelaajakohtaista avainta.
 säilöön `/bg/userevent/20311` ja `51`. `am force-stop`in ja uuden käynnistyksen jälkeen Your
 turn oli valittuna ja segmentti näytti *Tournaments (51)* ennen avausta, versiorivillä
 *Version 2.1 (16)* (`raakasivut/kuori-12-11-xa2/25-tournaments-luku-uudelleenkaynnistys.png`).
+
+### Tournaments-lista lajittuu ja suodattuu käynnissä oleviin (Tommin tilaus 29.11.2026)
+
+Tommin pyyntö: *"järjestelymahdollisuuden sekä johonkin määrä active games"*. Valinnat kahdella
+monivalinnalla samana päivänä.
+
+**Lajittelu: Rarity ja Name.** Sort by -rivi on samaa muotoa kuin Your turn -puolella: suunta on
+nuoli nimen perässä, ja kolmas napautus palauttaa sivuston järjestyksen. **Rarity alkaa
+harvinaisimmasta**, koska nouseva porras nostaisi harmaat kärkeen. Porras on sama
+`tournamentTier` kuin nimen värissä, ja tuntematon porras on viimeisenä molempiin suuntiin.
+Saman portaan rivit pysyvät sivuston keskinäisessä järjestyksessä. Kun rarity-värit on kytketty
+pois, Rarity-sirua ei ole eikä listaa lajitella näkymättömän portaan mukaan.
+
+**Active Game on suodatin eikä lajitteluperuste.** Se oli ensin ehdolla kolmanneksi siruksi, ja
+Tommi vaihtoi sen kytkimeksi: *"ei näytettäisi aina kaikkia turnauksia vaan pelkästään avoimet"*.
+Kytkin on siru *5 active games*. Se oli ensin listan ylärivillä ikärivin yläpuolella (vaihtoehto
+*Yläriviä napauttamalla*). 30.11.2026 se siirtyi Sort by -rivin loppuun Tommin tilauksesta: *"ei
+ole hyvässä paikassa, siirä se samalla riville sorttausten kanssa"*. Ikärivi on nyt listan
+ensimmäinen rivi. Todennettu tabletilla 30.11.2026 klo 13.53: rivi *Sort by (Rarity) (Name)
+(15 active games)* ikärivin alla, suodatin päällä Tommin jäljiltä
+(`raakasivut/kuori-30-11-tournaments/02-tournaments.png`, ei versioitu). Luku on rivit joilla on `Active Game` -linkki, eli se kattaa sekä oman
+että vastustajan vuoron. Nollalla siru sanoo *No active games* ja on käytössä vain päältä pois.
+**Segmentin luku `Tournaments (n)` pysyy kaikkien turnausten määränä** (Tommin valinta), joten
+luku ei hypi kytkimen mukana.
+
+**Age lisättiin 1.12.2026** (Tommin kysymys *"voiko Tournaments sortata niiden iän
+perusteella?"* ja kuittaus *"Kyllä, lisää"*). Siru on Rarityn ja Namen välissä. Sivulla
+`/bg/userevent/` ei ole päiväystä, joten ikä luetaan turnausnumerosta numeroarvona, ja
+numeroton rivi on viimeisenä molempiin suuntiin. **Age alkaa uusimmasta** (*Age ↑*, nouseva
+ikä), koska sivuston oma järjestys on jo vanhin ensin: raakasivun `user_events.html`
+(27.8.2026) kaikki 65 numeroa olivat nousevassa järjestyksessä. Numero kertoo luontihetken
+eikä alkamishetkeä, koska turnaus alkaa vasta täytyttyään; App Help sanoo tämän.
+Todennettu tabletilla 1.12.2026 klo 18.06: *Age ↑* nosti kärkeen Pentamerous Nack Champs #27:n
+ja December 26 Championshipin. Samana iltana Tommi hylkäsi muut ehdolla olleet perusteet:
+Round (*"ei ole mielestäni hyvä sorttaus-periaate"*) sekä Wins ja Waiting (*"ei kumpaakaan"*).
+
+**Alkamiskuukausi riveille 2.12.2026** (Tommin toive: *"olisi kiva kertoa turnauksesta aloitus
+vuosi ja kuukausi"* ja *"miksei otteluistakin"*). Raakasivuilta luettiin mistä aika löytyy.
+Turnauksen alkamisaika on vain Tournament Hallin `Active Tournaments` -taulukossa (`Start
+Date`). Kaikki 65 omaa turnausta (`user_events.html` 27.8.2026) löytyivät hallin taulukosta
+(`tournament_hall.html` 26.8.2026). Ottelun alkamispäivää ei ole millään sivulla: ei
+otteluluettelossa, laudalla, siirtolistassa, `.mat`-viennissä eikä profiilin ottelutaulukoissa.
+Tommin valinnat monivalinnasta:
+
+- **Sijainti B: nimen perään**, himmeämpänä ja pienempänä (`nameWithMonth`, `Dec 2025`).
+  Piirros näytettiin chatissa kolmena vaihtoehtona (toinen rivi, nimen perään, napin alle).
+- **Muisti ja haku puutteesta.** Alkamisaika ei muutu, joten se muistetaan turnausnumerolla
+  (`TournamentStartStore`). Halli (noin 290 kt, ei kuluta jonoa) haetaan vain kun jonkin oman
+  turnauksen aika puuttuu. Hallista puuttuva turnaus ei ole vielä alkanut, ja se tarkistetaan
+  uudelleen aikaisintaan 12 tunnin päästä. Loungen hallihaku kirjaa ajat myös.
+- **Otteluille ei kuukautta.** Tommi valitsi ensin sovelluksen oman kirjauksen: Your turn
+  -rivin kuukausi olisi ollut hetki jolloin sovellus näki ottelun ensimmäisen kerran, ja jo
+  tunnetut ottelut olisivat jääneet lähtötasoksi ilman kuukautta. Se toteutettiin commitissa
+  `f6040e1b`. Samana päivänä selvisi ettei odottaminen tuo kuukautta nykyisiin otteluihin,
+  ja Tommi rajasi tiedon turnauksiin: *"jätetään perustamistieto vain turnaustietoihin"*.
+  Kirjaus poistettiin. App Help sanoo että otteluilla kuukautta ei ole.
+- **Age alkamisajasta** (*"Kyllä, alkamisajalla"*). Numero ja alkamisaika eroavat: #111280 alkoi
+  10.12.2025 ja #111291 jo 5.12.2025. Alkamaton turnaus on nuorin, ja numero ratkaisee saman
+  ajan sisällä.
+
+Todennettu tabletilla (SM-T970) 2.12.2026 klo 14.46: Tournaments-segmentin avaus haki hallin,
+ja rivit saivat kuukauden nimen perään (*October 26 Championship Oct 2026* ... *The Marathon
+#4288 Dec 2025*). *Age ↑* järjesti ne alkamiskuukauden mukaan uusin ensin
+(`raakasivut/kuori-2-12-alkamiskuukausi/02-tournaments.png`, ei versioitu).
+
+Oletus on kaikki rivit sivuston järjestyksessä. Valinta muistetaan käynnistysten yli omassa
+tiedostossaan `dg_tournament_list_view` (`TournamentListViewStore`), erillään otteluluettelon
+`dg_match_order`ista, ja se kulkee asetusten siirrossa nimellä *Tournament list order*.
+
+**Todennettu tabletilla (SM-T970) klo 14.47.** Segmentti *Tournaments (44)* ja yläriviltä
+*15 active games*. Sirun napautus jätti 15 riviä, ja *Rarity ↓* järjesti ne oranssista
+siniseen ja vihreään (`raakasivut/kuori-29-11-tournaments/01-oletus.png` ja
+`02-active-rarity.png`, ei versioitu). Kolmas napautus palautti sivuston järjestyksen, ja
+tabletti jätettiin oletusnäkymään.
+
+**Sort by -rivi viivojen väliin kuten Your turnissa (Tommin tilaus 30.11.2026).** Pyyntö:
+*"Your turn-näkymässä osioita erottavat väliviivat selkeyttävät näkymää, haluaisin samaa
+järjestystä Tournaments-näkymään"*. Rivien välissä viiva oli jo, joten puuttuivat Sort by -rivin
+ylä- ja alapuolen `HorizontalDivider`it. Tommi valitsi monivalinnasta vaihtoehdon *Viivat ja sama
+korkeus*: rivin pystyilma nousi 2 dp:stä 6 dp:hen, samaksi kuin `MatchSortRow`illa. Ikärivi jää
+ylemmän viivan yläpuolelle samaan tapaan kuin Your turnin arkisto- ja versiorivit. App Help ei
+kuvaa viivoja, joten se ei muuttunut. Todennettu 30.11.2026 klo 15.50 tabletilla (SM-T970) ja
+Pixel 8a:lla suodatin päällä, ja Pixelillä myös kaikki rivit suodatin pois, minkä jälkeen
+suodatin palautettiin päälle (`raakasivut/kuori-30-11-viivat/`, ei versioitu).
+
+### Playersin lajittelu samaan Sort by -muotoon (Tommin tilaus 29.11.2026)
+
+Tommi katsoi Tournaments-listan ja pyysi: *"Haluaisin sorttausten noudattavan samaa tyyliä,
+nyt ennakkotapaus ainakin lounge/players-näkymässä"*. Suunta kysyttiin monivalintana, ja
+vastaus oli **Players siruiksi**: Top Pagen sirurivi on malli, ja Playersin tekstilinkit
+mukautuvat siihen.
+
+Lounge › Players näyttää nyt rivin *Sort by (Name) (Rating) (Experience)*. Sanat ovat sivun
+omia linkkejä ilman *Sort By* -alkua, ja napautus avaa sivun oman linkin kuten ennenkin.
+**Lajittelu tapahtuu yhä sivustolla**, joten suuntanuolta ja kolmannen napautuksen paluuta ei
+ole: sivu tarjoaa kustakin perusteesta yhden suunnan. Valittu siru luetaan haetun sivun
+`type`-parametrista (`rate`, `name`, `exp`). Loungen oma linkki on pelkkä `/bg/plist`, joten
+ensimmäisellä avauksella peruste luetaan sivun oman *Next 100* -linkin `type`stä: sivuttaja
+jatkaa nykyistä järjestystä, joten se on sivun oma tieto eikä arvaus. Laiteajo 29.11.2026
+näytti ilman tätä kaikki sirut valitsemattomina rating-järjestetyllä listalla. Hakutuloksella mikään siru ei ole valittuna,
+koska haku lähetetään lomakkeena. Sivuttajat ja tunnistamattomat linkit jäävät sirujen alle
+sivun omalla sanallaan, eikä listan alapuolinen sivuttaja muuttunut.
+
+Tämä purkaa 21.9.2026 perusteen *"linkit ovat sivun omalla sanallaan eikä luokiteltuina"*
+lajittelijoiden osalta. Luokittelu tehdään nyt sanasta *Sort By*, ja linkki jonka sana ei ala
+sillä jää linkiksi, joten väärä arvaus ei piilota mitään.
+
+**Todennettu tabletilla (SM-T970) klo 14.57.** Loungen avaus näytti *Rating*-sirun
+valittuna, ja *Name*-napautus haki nimijärjestyksen ja siirsi valinnan
+(`raakasivut/kuori-29-11-tournaments/03-players-rating.png` ja `04-players-name.png`, ei
+versioitu). Lista palautettiin rating-järjestykseen.
+
+### Muutosloki sovellukseen hakuineen (Tommin tilaus 29.11.2026)
+
+Tommi: *"versio-tiedon yhteyteen voisi laittaa linkin muutoslokiin kuten anti-backgammon
+botissa"* ja tarkennuksena *"search funktio lokiin"*. Monivalinnasta Tommi valitsi lokin
+sovelluksen omalle ruudulle hakukentän kanssa eikä GitHub-linkkiä. Lokin alku on koko
+historia 1.0:sta.
+
+- **Lähde** on `app/src/main/assets/changes.md`: johdanto, `## versio (koodi) · päivä` ja
+  `- rivi`, uusin ensin. Rivit 1.0–2.1 on koottu testaajaryhmän versiopostauksista
+  (`docs/TESTIKUTSUT.md`), jotka olivat Tommin hyväksymiä julkaisutekstejä. Tiedosto kulkee
+  julkiseen repoon `app/`-kansion mukana.
+- **Sisäänkäynnit:** Top Pagen ja Settings › This devicen versiorivi on alleviivattu, ja
+  napautus avaa ruudun omalle reitilleen (`CHANGES_ROUTE`, välilehtipalkki piilossa kuten
+  Marked positionsissa). Infon rivi *Changes* App Helpin jälkeen avaa saman ruudun välilehden
+  sisällä.
+- **Haku** on Infon haun sääntö: jokainen sana löytyy rivistä tai version otsikosta, ja
+  osumat korostetaan. Versio jossa ei ole osumaa jää pois, joten tulos kertoo myös missä
+  versiossa asia tuli. Versionumero (`1.8.1`) löytää koko version.
+- **Vartija:** `ChangelogTest.uusinLohkoOnRakennettavaVersio` kaatuu jos `versionCode` tai
+  `versionName` nousee ilman lokin lohkoa. Uusi versio lisää siis lohkon samassa commitissa
+  kuin versionoston (`docs/JULKAISU.md`).
+- **Väri ja nimet App Helpin tyyliin (Tommin valinta 4.12.2026,** *"Otsikot ja nimet"*
+  **kolmesta).** Versio-otsikko on korostusvärillä kuten Helpin jakso-otsikot. Ruudun nimet
+  merkitään lokiin `**nimi**` ja piirretään samalla tyylillä kuin Helpin `<b>`-nimet
+  (`helpBoldStyle`). Merkintä lihavoi nimen myös GitHubissa, ja haku lukee rivin ilman sitä.
+  Koko historia merkittiin kerralla. Vain uusimman lohkon nimiltä vaaditaan että ne ovat
+  sovelluksen merkkijonoissa (`ChangelogTest.uusimmanLohkonNimetOvatRuudulla`), koska vanha
+  lohko saa nimetä poistuneen nimen (*Fewest buttons*).
+
+### Versiorivin päivitysmerkki (Tommin tilaus 10.12.2026)
+
+Play päivittää sovelluksen hiljaa, joten versiorivi ei kertonut käyttäjälle että versio oli
+vaihtunut. Sen kertoi testaajien ryhmäviesti joka julkistuksen jälkeen. Tommi ehdotti ensin
+punaista vilkkuvaa kysymysmerkkiä ja tarkensi sen sykkiväksi purppuraksi kehykseksi
+(*"sykkivä epic eli purppura rivi"*). Mockup hyväksyttiin chatissa: *"merkki jää kunnes
+versio-riviä on klikattu ja luettu"*.
+
+- **Paikat:** molemmat versiorivit, Top Page ja Settings › This devicen alin rivi. Infon
+  Changes-rivi ei saa merkkiä.
+- **Muoto:** Cube reminderin ja Update Preferencesin kehys (`reminderAttention`, väri
+  `CubeLaser`): kuusi pulssia ja sitten ohut pysyvä kehys. Animaatiot pois kytkettyinä kehys
+  tulee suoraan ilman sykettä. Kehys piirretään tekstin rajojen ulkopuolelle
+  (`drawBehind`), joten rivi ei siirry kun merkki tulee tai lähtee.
+- **Milloin:** asennettu `versionCode` on suurempi kuin viimeksi kuitattu (`VersionBadge`,
+  `SharedPrefsChangesSeen`). Ensiasennus kirjaa nykyisen koodin kuitatuksi eikä näytä
+  merkkiä. Tallentamaton arvo päivityksen jälkeen (paketin `lastUpdateTime` myöhempi kuin
+  `firstInstallTime`) näyttää merkin, koska merkkiä edeltävä versio ei tallentanut mitään;
+  muuten merkki puuttuisi juuri siitä päivityksestä jonka mukana siitä kerrotaan.
+- **Sammutus:** versiorivin napautus (kumpi tahansa) kuittaa ja avaa Changesin, jonka
+  ylimpänä on uusin lohko. Infon kautta avattu Changes ei kuittaa. Kytkennän vartioi
+  `VersionBadgeTest.vainVersiorivitKuittaavatInfoEi`.
+
+**Todennettu Pixel 8a:lla 10.12.2026 klo 17.17–17.24** (debug `25` asennettuna releasen `25`
+päälle, joten paketti oli päivitetty eikä kuitattua arvoa ollut). Kehys näkyi Top Pagen ja
+Settingsin versiorivillä. Nauhalla (8 s käynnistyksestä) kehys paksuni ja oheni ja jäi lopuksi
+ohueksi. Infon kautta avattu Changes ei kuitannut: kehys oli Top Pagella yhä, eikä
+`dg_changes_seen.xml`-tiedostoa syntynyt. Top Pagen versiorivin napautus avasi Changesin
+2.7-lohkosta, ja paluun jälkeen kehys puuttui Top Pagelta ja Settingsistä sekä
+uudelleenkäynnistyksen jälkeen. Laitteelle tallentui `seen_version_code` 25. **Ei ajettu:**
+animaatiot pois kytkettyinä, tabletti.
+
+### Ongelmaraportti Infossa (Tommin valinnat 3.12.2026)
+
+Tommin tilaus: *"pohdi ja toteuta miten tarvittavat asetukset, näyttökuvauksen, resoluution
+ja laitteen tiedot saisi mahdollisimman helposti raportoitua palaute-/virhetilanteissa"*.
+Testaajien ja palstan näyttöviat riippuivat ruudun koosta (esimerkiksi 640 × 360 dp vaakana),
+ja koko piti kysyä joka kerta erikseen. Sovelluksessa ei ollut palautereittiä lainkaan.
+
+Neljästä vaihtoehdosta (jakovalikko, leikepöytä, molemmat, sähköpostiluonnos ryhmän
+osoitteella) Tommi valitsi **jakovalikon**. Laudan tilalle kolmesta (viimeisin lauta, oma
+nappi laudalle, kuvakaappaus mukaan) hän valitsi **viimeisimmän laudan**.
+
+- **Paikka:** Info-välilehden rivi *Report a problem* muutoslokin (*Changes*) perässä,
+  sovelluksen oman tekstin värillä. Rivi avaa esikatselun, jossa koko teksti on luettavissa
+  ja valittavissa. *Share* ojentaa sen Androidin jakovalikolle, ja vastaanottajan valitsee
+  käyttäjä. Sovellus ei lähetä mitään itse, joten Play-kaupan data safety ei muutu
+  (`docs/KAUPPA.md`).
+- **Sisältö:** versio ja versiokoodi, valmistaja ja malli, Chromebook-merkintä, Android-versio
+  ja API-taso, koko näyttö pikseleinä, sovelluksen ikkuna dp:nä ja pienin leveys, tiheys ja
+  dpi, fonttiskaala, suunta sekä This device -valinnat tiedostoittain avain=arvo-muodossa.
+  Tyhjä tiedosto näkyy sanana *defaults*, jotta puuttuminen ei näytä viralta. Teksti alkaa
+  rivillä *What happened:*, jonka alle käyttäjä kirjoittaa.
+- **Laudan asettelu on viimeksi piirretyn laudan** (`LastBoardLayout`). `BoardScreen`
+  kirjoittaa sen `SideEffect`issä tavalliseen kenttään eikä Compose-tilaan, joten kirjoitus
+  ei koosta mitään uudelleen eikä voi kumota omaa päätöstään (vrt. 10.8.2026). Mukana ovat
+  laatikon koko, laudan leveys, laudan viereen jäävä leveys sekä `panelBelow`, `fits`,
+  `marginCards`, `compactPanel`, `showTrayFacts` ja `writing`. Tila elää prosessin ajan; ennen
+  ensimmäistä lautaa raportti sanoo *none shown since the app started*.
+- **Nimiä ja tunnuksia ei ole koskaan mukana.** Asetukset luetaan samoista tiedostoista kuin
+  `SettingsTransfer` siirtää (tunnukset, arkisto, ratingit ja pikaviestit ovat muualla), ja
+  niistä jätetään pois `dg_message_filter`, koska Inboxin pelaajasuodatin tallentaa
+  vastustajan nimen. Uusi siirrettävä tiedosto jossa on nimi lisätään
+  `ProblemReport.EXCLUDED`iin. `ProblemReportTest` vartioi rajauksen ja kentät.
+- ~~**Kuvakaappausta ei liitetä.**~~ Kumottu samana iltana, ks. alla.
+
+**Sähköposti kehittäjälle, kuvaus ja laudan kuva (Tommin valinnat 3.12.2026 illalla).** Tommi:
+*"oliko Report a problem mukana pelin viimeisin screenshot ja Share-linkin sijaan Email-linkki
+suoraan minulle no.jopas@gmail.com ja johonkin väliin mikä oli ongelma"*. Tämä kumoaa kaksi
+yllä olevaa valintaa: jakovalikon ja kuvan pois jättämisen.
+
+- ***Email* korvaa *Sharen*.** Nappi avaa sähköpostisovelluksen valmiiksi osoitteella
+  `no.jopas@gmail.com` (sama kuin Play-kaupan kehittäjäosoite, `docs/KAUPPA.md`), aiheella ja
+  tekstillä. Lähetys on yhä käyttäjän teko sähköpostisovelluksessa, joten sovellus ei lähetä
+  mitään itse eikä data safety muutu. Jos laitteessa ei ole sähköpostisovellusta, reitti on
+  jakovalikko kuten ennen. Useammasta sähköpostisovelluksesta ilman oletusta valitaan
+  sovelluksen omassa *Send with* -listassa (`ProblemReport.mailApps`). Järjestelmän
+  `selector`-reitti palautti Pixelillä `-91` ja avasi koko jakovalikon (Tommin havainto), ja
+  järjestelmän rajattu valikko lisäsi Gmailin yhteystietopikakuvakkeet, joiden kautta viesti
+  olisi lähtenyt väärälle vastaanottajalle.
+- **Kuvaus omaan kenttään.** Dialogissa on kenttä *What happened?*, ja sen teksti on viestin
+  alussa ennen tietoja. Tyhjä *What happened:* -rivi poistui tekstistä.
+- **Laudan kuva nimineen** (valinta neljästä: kuva nimineen, nimet peitettyinä, ohje liittää
+  oma kuva, ei kuvaa). Kun lauta on ollut ruudulla hetken, sovellus tallentaa kuvan
+  näkymästä välimuistiin (`cache/report/last_board.png`, korvautuu seuraavalla laudalla).
+  Dialogi näyttää kuvan pienenä, ja rasti *Attach a picture of the last board* jättää sen
+  pois. Kuvassa voivat näkyä vastustajan nimi ja chat, joten nimirajaus koskee nyt vain
+  tekstiä; dialogi, App Help ja tietosuojaseloste sanovat sen.
+
+### Ahdas näyttö ohjaa Tap to playhin (Tommin tilaus ja valinnat 4.12.2026)
+
+**Mistä.** Tommi: *"tunnista ahdas näyttö ja ohjaa tilan säästämiseen ja pelaamisen
+mahdollistamiseen"*. Esiasetus (*Vähimmät napit*, yllä) oli jo olemassa, mutta pelaaja jonka
+nappilaatikko peittää nappuloita ei löydä sitä asetuksista.
+
+**Valinnat monivalinnasta.**
+
+- **Nimi *Fewest buttons* vaihtui nimeen *Tap to play*.** Vanha nimi kertoi mitä katoaa, uusi
+  kertoo miten pelataan. Avaimet (`fewest`, `fewest_before_*`) säilyivät, joten asetukset ja
+  siirtotiedosto eivät muutu.
+- **Ohjaus on kertailmoitus laudalla ja linkki App Helpiin.** Ilmoitus tarjoaa napit *Turn on
+  Tap to play*, *How do I play on a small screen?* ja *Close*. Help-linkki avaa App Helpin
+  kohdan E.9 auki (`HELP_ROUTE`, `HelpScreen(initialQuestion = …)`), ja Back palaa laudalle.
+- **Päälle kytkentä kertoo heti mitä se merkitsee, ja Undo palauttaa entiset napit** (Tommin
+  ehto: *"kerro heti mitä se merkitsee ja undo vanhempiin asetuksiin pitää olla
+  mahdollista"*). Selitys luettelee kolme napautusta ja kuution, sanoo että Accept, Decline ja
+  Undo Move jäävät napeiksi, ja tarjoaa *Undo* ja *Got it*.
+
+**Tunnistus.** Ahdas näyttö on sama ehto joka avaa kapean vaakaruudun kurkistuksen:
+`peekAllowed = !fits && !panelBelow` (`BoardContent`). Ilmoitus näkyy kun ehto täyttyy, Tap to
+play on pois, ilmoitusta ei ole kuitattu eikä viestiruutu ole auki. Mikä tahansa ilmoituksen
+nappi kuittaa sen, joten se näkyy kerran.
+
+**Toteutus.** `TapToPlay` (`app/.../session/TapToPlay.kt`) on asetusruudun kytkimen ja
+ilmoituksen yhteinen reitti: päälle kytkentä tallentaa nykyiset napit `fewest_before_`-avaimiin
+ja kirjoittaa `ButtonSettings.FEWEST`in, pois kytkentä ajaa `leaveFewest`in, joten välissä
+itse muutettu kytkin jää pelaajalle. Kuittaus asuu omassa tiedostossaan `dg_small_screen_hint`
+(`SharedPrefsSmallScreenHint`), jotta asetusten siirto ei kuljeta sitä toiselle laitteelle.
+`TapToPlayTest` vartioi Undon (viisi testiä oikeita säilöjä vasten).
+
+**Todennus Pixel 8a:lla 4.12.2026** kuoren kautta pakotetulla 640x360 dp:n vaakaruudulla,
+kaappaukset `raakasivut/kuori-4-12-taptoplay/` (git-ignoroitu):
+
+1. Ilmoitus näkyy kapealla laudalla (`01-ilmoitus`).
+2. *Turn on Tap to play* piilottaa Roll Dicen, Doublen ja Verify Doublen heti ja näyttää
+   selityksen (`02-selitys`).
+3. *Undo* palauttaa napit (`03-undo`). Tiedostot `dg_board_extras` ja `dg_dice_tap` olivat
+   samat kuin ennen, `fewest_before_*`-avaimia lukuun ottamatta.
+4. Help-linkki avaa E.9:n (`04-help-e9`) ja Back palaa laudalle (`05-back-laudalle`).
+
+### Vastauskenttään Clear, ottelutiedon rivi jätettiin pois (Tommin tilaus ja päätös 6.12.2026)
+
+Tommi: *"messages-ikkuna tarvitse clear-toiminnon ja asetuksen haluaako ottelutiedon alkuun"*.
+Tulkinta kuitattiin kahdella monivalinnalla ennen toteutusta.
+
+**Clear tyhjentää vastauskentän tekstin.** Se on `trailingIcon`-tekstinappi kuten hakukentissä
+(`info_search_clear`), mutta omalla avaimella `messages_reply_clear`. Nappi näkyy vain kun
+kentässä on tekstiä eikä lähetys ole kesken. Vahvistusta ei kysytä, koska pyyhkiminen on
+luonnoksen muokkausta eikä teko: kutsu on sama `draftChanged` kuin näppäimistöltä. Todennettu
+Pixel 8a:lla: kentän teksti katosi ja nappi poistui, eikä mitään lähetetty.
+
+Tommi laajensi saman kaikkiin viestikenttiin (*"Lisää molempiin"*): laudan chat-kortin kenttä ja
+`MessageComposer`, jota käyttävät profiilin `Send` ja ottelun lopun `Reply to`. Muistutus- ja
+merkintäkenttiin Clearia ei lisätty, koska ne ovat lyhyitä muistiinpanoja eivätkä viestejä.
+Profiilin Send todennettiin Pixel 8a:lla samoin kuin Inbox. Laudan chatin Tommi todensi itse
+Pixel 8a:lla ottelussa 6.12.2026, koska Claude ei avannut vieraan pelaajan lautaa (avaaminen
+lukee sivun chat-viestin, ja sivusto hävittää sen lukuhetkellä).
+
+**Ottelutiedon rivi rakennettiin ja purettiin samassa sessiossa.** Valittu muoto oli
+`Match 5302842, 9 pt, Winter Cup 2026` rastilla vastauskentässä, pituus ja turnaus
+ottelumuistista (`SeenMatch`). Laitteen kanta näytti ettei rasti näkyisi koskaan: ottelusta
+tulleilla viesteillä (53 kpl) ei ole vastauslomaketta, ja vastattavilla pikaviesteillä (18 kpl)
+ei ole ottelunumeroa. Pikaviestin voisi yhdistää otteluun lähettäjän nimellä ottelumuistista,
+mutta usealla lähettäjällä on monta ottelua. Tommi valitsi pelkän Clearin. Ottelun lopun
+`Reply to` lainaa jo ottelun nimen ja kierroksen, joten ottelun yhteys on siellä missä ottelu on.

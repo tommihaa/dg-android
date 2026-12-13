@@ -100,6 +100,10 @@ fun TopScreen(
      */
     markCount: Int = 0,
     onOpenMarks: () -> Unit = {},
+    /** Versiorivi avaa muutoslokin (29.11.2026, [ChangesScreen]). */
+    onOpenChanges: (() -> Unit)? = null,
+    /** Asennettu versio on uudempi kuin versioriviltä viimeksi avattu, ks. [AppVersionLine]. */
+    versionNew: Boolean = false,
     /** Auki oleva segmentti ja sen vaihto, ks. [MatchesSegment]. */
     segment: MatchesSegment = MatchesSegment.YourTurn,
     onSelectSegment: (MatchesSegment) -> Unit = {},
@@ -118,6 +122,10 @@ fun TopScreen(
     tournamentWaits: Map<String, Int> = emptyMap(),
     ratingsRevision: Int = 0,
     tournamentExtrasRunning: Boolean = false,
+    /** Turnauslistan järjestys ja suodatin (29.11.2026), ks. [TournamentListView]. */
+    tournamentView: TournamentListView = TournamentListView(),
+    onTournamentSort: (TournamentSortKey) -> Unit = {},
+    onToggleActiveOnly: () -> Unit = {},
     modifier: Modifier = Modifier,
     /**
      * Luettelon järjestys. Oletus on sivuston oma, ja se on oletus myös tässä
@@ -233,6 +241,9 @@ fun TopScreen(
                         waits = tournamentWaits,
                         ratingsRevision = ratingsRevision,
                         extrasRunning = tournamentExtrasRunning,
+                        view = tournamentView,
+                        onSort = onTournamentSort,
+                        onToggleActiveOnly = onToggleActiveOnly,
                     )
                 }
                 return@Column
@@ -281,6 +292,8 @@ fun TopScreen(
                             archiveEdge = archiveEdge,
                             markCount = markCount,
                             onOpenMarks = onOpenMarks,
+                            onOpenChanges = onOpenChanges,
+                            versionNew = versionNew,
                         )
                     }
                 }
@@ -407,7 +420,7 @@ private fun PendingActionNotice(action: PendingAction, onOpen: () -> Unit) {
             }
             SelectionContainer {
                 Text(
-                    text = stringResource(R.string.top_pending_explain),
+                    text = namesStyled(R.string.top_pending_explain),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -431,6 +444,8 @@ private fun MatchList(
     archiveEdge: ArchiveEdgeState,
     markCount: Int,
     onOpenMarks: () -> Unit,
+    onOpenChanges: (() -> Unit)?,
+    versionNew: Boolean = false,
 ) {
     // Järjestys lasketaan kerran eikä rivi kerrallaan. Sivun oma lista säilyy koskemattomana
     // (`page.matches`), joten sivuston järjestykseen palataan jättämällä lajittelu pois eikä
@@ -455,7 +470,7 @@ private fun MatchList(
                     // riippumatta siitä onko otteluita. Tyhjä lista ei saa viedä reunapäivää
                     // mukanaan.
                     ArchiveEdgeLine(edge = archiveEdge)
-                    AppVersionLine(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+                    AppVersionLine(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), onOpenChanges = onOpenChanges, isNew = versionNew)
 
                     // Merkityt asemat samaa lajia kuin reunapäivä: laitteen oma tieto
                     // joka on olemassa riippumatta otteluista. Linkki eikä lukema, koska

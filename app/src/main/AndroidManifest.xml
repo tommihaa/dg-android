@@ -10,6 +10,11 @@
         <intent>
             <action android:name="android.settings.AUTO_ROTATE_SETTINGS" />
         </intent>
+        <!-- Ongelmaraportin sahkopostisovellukset, ks. ProblemReport.email. -->
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
     </queries>
 
     <application

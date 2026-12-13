@@ -98,6 +98,15 @@ class HelpConsistencyTest {
     }
 
     @Test
+    fun suurempiNoppaEnsinSanotaan() {
+        // Tommin tilaus 28.11.2026 (palstan säie 64419): kytkin on oletuksena päällä, joten se
+        // muuttaa jonoa pyytämättä. Manuaalin on sanottava se siirron ja asetusten kohdalla.
+        val name = strings.getValue("settings_higher_die_first_toggle")
+        assertMentions(listOf("move"), listOf(name, "Swap Dice"))
+        assertMentions(listOf("settings"), listOf(name))
+    }
+
+    @Test
     fun tilinLuontiSanotaan() {
         // Tommin päätös 27.9.2026: tili luodaan sivustolla, ja manuaalin on sanottava se.
         // 1.10.2026 linkki Create Account -sivulle poistettiin (Play Consolen Data safety
@@ -166,6 +175,49 @@ class HelpConsistencyTest {
     }
 
     @Test
+    fun selitteidenLihavoidutNimetOvatRuudulla() {
+        // Tommin tilaukset 4.12.2026: Settingsin selitteet App Helpin tyyliin, sitten seitsemän
+        // muuta selitettä (Tap to play -huomautukset, viestiruutu, Marks, Players, Lounge,
+        // Top Pagen kesken jäänyt lähetys). Ruudun nimet `<b>`-merkinnällä. Sama vartija kuin
+        // [lihavoidutNimetOvatRuudulla]: nimen on löydyttävä merkkijonosta jota ei ole merkitty,
+        // eli itse napista tai kytkimestä. Poikkeukset ovat sivuston omia nimiä, jotka sovellus
+        // lukee sivulta eikä pidä merkkijonoissaan.
+        val notOurs = setOf(
+            "Change Password", // sivuston profiilisivu
+            "Public Profile", // sama
+            "Roll Dice", // sivuston nappi, nimi luetaan sivulta
+            "Verify Double", // sivuston vahvistusruutu
+            "To Top", // sivuston linkki (BoardScreen TO_TOP_SUBMIT)
+            "Beaver!", // sivuston nappi (BoardScreen BEAVER_SUBMIT)
+            "Review Game", // sivuston sivu
+            "Update Preferences", // sivuston asetuslomakkeen nappi
+            "Confirmation on offering doubles", // sivuston asetuslomakkeen kenttä
+            "Home boards on left side", // sama
+            "Previous 100", // sivuston sivutuslinkki pelaajalistassa
+            "Next 100", // sama
+        )
+        val marked = strings.filter { (k, v) -> !k.startsWith("help_") && "<b>" in v }
+        assertTrue(marked.size >= 30)
+        val ui = strings.filter { (k, v) -> !k.startsWith("help_") && "<b>" !in v }.values.joinToString("\n")
+        val named = marked.values
+            .flatMap { Regex("<b>(.*?)</b>").findAll(it).map { m -> m.groupValues[1] }.toList() }
+            .toSet()
+        val gone = named.filter { it !in ui && it !in notOurs }
+        assertTrue("selite lihavoi nimiä joita ruudulla ei ole: $gone", gone.isEmpty())
+        val stale = notOurs.filter { it !in named }
+        assertTrue("poikkeuslistassa nimiä joita selitteet eivät enää mainitse: $stale", stale.isEmpty())
+        // `stringResource` pudottaa merkinnän hiljaa, joten merkitty selite luetaan namesStyledillä
+        // tai, kun se muotoillaan argumentein, nimet poimitaan boldNamesOfilla.
+        val screens = File("src/main/kotlin/fi/tommi/dg/app/ui").listFiles()!!
+            .filter { it.name.endsWith(".kt") }
+            .joinToString("\n") { it.readText() }
+        val plain = marked.keys.filter {
+            !Regex("""(namesStyled|boldNamesOf)\(R\.string\.$it\)""").containsMatchIn(screens)
+        }
+        assertTrue("merkitty selite ilman namesStyled- tai boldNamesOf-kutsua: $plain", plain.isEmpty())
+    }
+
+    @Test
     fun sivustolleJaavatNimelta() {
         // Tommin tilaus 29.9.2026: docs/KOHDE.md › Sivuston toiminnot joita sovellus ei tee on
         // manuaalissa yhtenä vastauksena. Nimet ovat sivuston omat, joten pelaaja tunnistaa ne.
@@ -197,6 +249,11 @@ class HelpConsistencyTest {
         val cols = listOf("col_grace", "col_time_pool", "col_round", "col_length", "col_opponent").map { strings.getValue(it) }
         assertMentions(listOf("order"), cols + listOf(strings.getValue("top_sort_by")))
         assertMentions(listOf("d_sort"), cols + listOf(strings.getValue("top_sort_by")))
+        // Turnauslistan lajittelu ja suodatin nimeltä (29.11.2026).
+        assertMentions(
+            listOf("d_tournament"),
+            listOf("own_tournaments_sort_rarity", "own_tournaments_sort_name", "top_sort_by").map { strings.getValue(it) },
+        )
         assertMentions(listOf("open"), listOf(strings.getValue("top_refresh")))
         // Katselulaudan napit nimeltä (8.11.2026).
         assertMentions(listOf("open"), listOf("viewer_first", "viewer_prev", "viewer_next", "viewer_last").map { strings.getValue(it) })
@@ -264,6 +321,28 @@ class HelpConsistencyTest {
     }
 
     @Test
+    fun ongelmaraporttiNimeltaJaRajaus() {
+        // Tommin valinnat 3.12.2026: Info-rivi, Email ja kuvan rasti nimeltä, vastaanottaja
+        // sanottuna, ja vastaus lupaa ettei tekstissä ole tunnuksia (`ProblemReportTest` vartioi
+        // lupauksen koodissa) mutta kertoo että kuvassa voi olla vastustajan nimi.
+        val label = strings.getValue("report_label")
+        assertMentions(
+            listOf("report"),
+            listOf(
+                label,
+                strings.getValue("report_email"),
+                strings.getValue("report_attach_picture"),
+                strings.getValue("tab_info"),
+                fi.tommi.dg.app.ProblemReport.ADDRESS,
+                "password",
+                "the chat can be in it",
+                "sends nothing",
+            ),
+        )
+        assertMentions(listOf("tabs"), listOf(label))
+    }
+
+    @Test
     fun jononNappiJaInboxinTeotNimelta() {
         assertMentions(listOf("take"), listOf(strings.getValue("messages_queue_fetch")))
         assertMentions(listOf("archive"), listOf(strings.getValue("messages_export_action"), strings.getValue("backup_set_up"), strings.getValue("backup_now")))
@@ -297,6 +376,30 @@ class HelpConsistencyTest {
     fun loungenJaForuminTeotNimelta() {
         assertMentions(listOf("join"), listOf(strings.getValue("lounge_join"), strings.getValue("lounge_signup"), strings.getValue("lounge_signup_cancel")))
         assertMentions(listOf("forum"), listOf(strings.getValue("discussion_new"), strings.getValue("discussion_add_comment")))
+    }
+
+    @Test
+    fun selaimenSkriptiNimetaanJaSeOnRepossa() {
+        // Selaimessa luetut viestit arkistoon (Tommin päätös 13.12.2026). Manuaali nimeää
+        // skriptin tiedostonimellä ja kansiolla, joten tiedoston on oltava siellä, ja sen
+        // kahden napin nimet on luettava skriptistä eikä muistista.
+        val one = answers("one_device")
+        assertMentions(listOf("one_device"), listOf(strings.getValue("messages_import_action"), "dg-talteen.user.js", "selain"))
+        // Osoite on julkinen repo eikä tämä työrepo, joka on yksityinen (julkaisu 13.12.2026
+        // löysi ohjeen osoittavan yksityiseen repoon, jota kukaan muu ei voi avata).
+        assertTrue("one_device osoittaa yksityiseen repoon", "tommihaa/DGAndroid" !in one)
+        assertTrue("one_device ei nimeä julkista repoa", "github.com/tommihaa/dg-android" in one)
+        // Tahdistustyökalu on vain työrepossa, joten julkisessa repossa tämä ohitetaan.
+        File("../tyokalut/julkinen.py").takeIf { it.exists() }?.readText()?.let { julkinen ->
+            assertTrue("selain/ ei ole julkisella pinnalla (tyokalut/julkinen.py)", "\"selain/\"" in julkinen)
+        }
+        val script = File("../selain/dg-talteen.user.js")
+        assertTrue("selain/dg-talteen.user.js puuttuu", script.exists())
+        val code = script.readText()
+        listOf("Download", "Clear").forEach { nappi ->
+            assertTrue("one_device nimeää napin $nappi", nappi in one)
+            assertTrue("skriptissä ei ole nappia $nappi", "textContent = '$nappi'" in code)
+        }
     }
 
     @Test

@@ -2,6 +2,7 @@ package fi.tommi.dg.app.ui
 
 import fi.tommi.dg.app.PageFetcher
 import fi.tommi.dg.app.session.PlayerRatingStore
+import fi.tommi.dg.app.session.TournamentStartStore
 import fi.tommi.dg.app.session.TournamentWaitStore
 import fi.tommi.dg.data.MatchMemory
 import fi.tommi.dg.domain.MatchId
@@ -67,6 +68,8 @@ class OwnTournamentsViewModelTest {
         memory: MatchMemory? = null,
         ratings: PlayerRatingStore = PlayerRatingStore.NONE,
         waits: TournamentWaitStore = TournamentWaitStore.NONE,
+        starts: TournamentStartStore = TournamentStartStore.NONE,
+        now: () -> Long = { 0L },
     ) = OwnTournamentsViewModel(
         pages = fetcher,
         pathUpstream = MutableStateFlow(path),
@@ -76,7 +79,73 @@ class OwnTournamentsViewModelTest {
         io = dispatcher,
         ratings = ratings,
         waitStore = waits,
+        startStore = starts,
+        now = now,
     )
+
+    private class MapStarts : TournamentStartStore {
+        val values = mutableMapOf<String, String>()
+        var absentIds: Set<String> = emptySet()
+        var checked: Long? = null
+        override fun start(eventId: String): String? = values[eventId]
+        override fun recordAll(starts: Map<String, String>) { values += starts }
+        override fun absent(): Set<String> = absentIds
+        override fun checkedAt(): Long? = checked
+        override fun markChecked(absent: Set<String>, atEpochMillis: Long) {
+            absentIds = absent
+            checked = atEpochMillis
+        }
+    }
+
+    @Test
+    fun `puuttuva alkamisaika haetaan hallista kerran ja kirjataan`() {
+        val fetcher = RecordingFetcher { path ->
+            DgResponse.Ok(if (path == "/bg/thall") HALLI else TURNAUSLISTA)
+        }
+        val starts = MapStarts()
+        val malli = malli(fetcher, starts = starts, now = { 1_000L })
+
+        runTest(dispatcher) {
+            advanceUntilIdle()
+            malli.onOpened()
+            advanceUntilIdle()
+            malli.refresh()
+            advanceUntilIdle()
+        }
+
+        // Toinen lataus ei hae hallia, koska aika on jo muistissa.
+        assertEquals(listOf(POLKU, "/bg/thall", POLKU), fetcher.requested)
+        assertEquals("2025-11-17 19:09:26", starts.values["111128"])
+        assertEquals(emptySet<String>(), starts.absentIds)
+    }
+
+    @Test
+    fun `alkamaton turnaus ei hae hallia uudelleen ennen kahtatoista tuntia`() {
+        var kello = 0L
+        val fetcher = RecordingFetcher { path ->
+            DgResponse.Ok(if (path == "/bg/thall") TYHJA_HALLI else TURNAUSLISTA)
+        }
+        val starts = MapStarts()
+        val malli = malli(fetcher, starts = starts, now = { kello })
+
+        runTest(dispatcher) {
+            advanceUntilIdle()
+            malli.onOpened()
+            advanceUntilIdle()
+            assertEquals(setOf("111128"), starts.absentIds)
+
+            kello = 11L * 60 * 60 * 1000
+            malli.refresh()
+            advanceUntilIdle()
+            assertEquals(1, fetcher.requested.count { it == "/bg/thall" })
+
+            kello = 13L * 60 * 60 * 1000
+            malli.refresh()
+            advanceUntilIdle()
+        }
+
+        assertEquals(2, fetcher.requested.count { it == "/bg/thall" })
+    }
 
     /** Varastot muistissa: testi väittää mitä kirjoitettiin. */
     private class MapRatings : PlayerRatingStore {
@@ -422,6 +491,26 @@ class OwnTournamentsViewModelTest {
             <html><head><title>DailyGammon: Info on player RaimoKoski</title></head><body>
             <table><tr><td align=right>Rating</td><td>2222.50</td></tr></table>
             <a href=/bg/userevent/90002>active tournaments</a>
+            </body></html>
+        """.trimIndent()
+
+        val HALLI = """
+            <html><head><title>DailyGammon - Tournament Hall</title></head><body>
+            <TABLE><CAPTION><STRONG>Active Tournaments</STRONG></CAPTION>
+            <TR><TH>Name<TH>Start Date
+            <TR><TD><A HREF=/bg/event/111128>Turnaus</A>
+            <TD>2025-11-17 19:09:26
+            </TABLE>
+            </body></html>
+        """.trimIndent()
+
+        val TYHJA_HALLI = """
+            <html><head><title>DailyGammon - Tournament Hall</title></head><body>
+            <TABLE><CAPTION><STRONG>Active Tournaments</STRONG></CAPTION>
+            <TR><TH>Name<TH>Start Date
+            <TR><TD><A HREF=/bg/event/200000>Toinen</A>
+            <TD>2026-12-01 10:00:00
+            </TABLE>
             </body></html>
         """.trimIndent()
 

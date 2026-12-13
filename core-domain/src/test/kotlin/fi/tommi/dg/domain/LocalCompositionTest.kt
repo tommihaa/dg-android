@@ -122,6 +122,46 @@ class LocalCompositionTest {
     }
 
     @Test
+    fun `suurempi noppa ensin kaantaa pienemman ensin heitetyn jonon`() {
+        val board = lauta(
+            omat = mapOf(13 to 2, 8 to 2),
+            vastustaja = mapOf(1 to 2),
+            nopat = listOf(3, 6),
+            linkit = setOf(13, 8),
+        )
+        val plain = checkNotNull(LocalComposition.begin(board))
+        assertEquals(listOf(3, 6), plain.remainingDice(), "Ilman kytkintä sivun järjestys")
+
+        val ordered = checkNotNull(LocalComposition.begin(board, higherDieFirst = true))
+        assertEquals(listOf(6, 3), ordered.remainingDice())
+        assertTrue(ordered.canSwap, "Vaihto napautuksella säilyy")
+        assertEquals(listOf(3, 6), checkNotNull(ordered.swap()).remainingDice())
+
+        val first = checkNotNull(ordered.step(13))
+        assertEquals(listOf(MoveStep(13, 6)), first.steps)
+        val second = checkNotNull(first.step(8))
+        assertEquals("Smh", second.letters, "Sama S-etuliite kuin sivun omalla Swap Dicellä")
+        assertNotNull(second.submission())
+    }
+
+    @Test
+    fun `suurempi noppa ensin ei koske valmista jarjestysta tuplaa eika aloitettua vuoroa`() {
+        val valmis = lauta(omat = mapOf(13 to 2, 8 to 2), vastustaja = mapOf(1 to 2), nopat = listOf(6, 3), linkit = setOf(13, 8))
+        val session = checkNotNull(LocalComposition.begin(valmis, higherDieFirst = true))
+        assertTrue(!session.swapped)
+        assertEquals(session, session.higherDieFirst())
+
+        val tupla = lauta(omat = mapOf(13 to 2, 8 to 2), vastustaja = mapOf(1 to 2), nopat = listOf(4, 4), linkit = setOf(13, 8))
+        val double = checkNotNull(LocalComposition.begin(tupla, higherDieFirst = true))
+        assertTrue(!double.swapped)
+        assertEquals(listOf(4, 4, 4, 4), double.remainingDice())
+
+        val pieniEnsin = lauta(omat = mapOf(13 to 2, 8 to 2), vastustaja = mapOf(1 to 2), nopat = listOf(3, 6), linkit = setOf(13, 8))
+        val started = checkNotNull(checkNotNull(LocalComposition.begin(pieniEnsin)).step(13))
+        assertEquals(started, started.higherDieFirst(), "Ensimmäisen poiminnan jälkeen järjestys pysyy")
+    }
+
+    @Test
     fun `peruminen tyhjentaa koko kertyman kuten sivun oma Undo`() {
         val board = lauta(
             omat = mapOf(13 to 2, 8 to 2),

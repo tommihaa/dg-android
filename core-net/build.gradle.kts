@@ -35,7 +35,7 @@ tasks.test {
 }
 
 // Erillinen tehtava oikeaa sivustoa vasten: ./gradlew :core-net:liveTest
-val liveTest by tasks.registering(Test::class) {
+tasks.register<Test>("liveTest") {
     description = "Ajaa DailyGammonia vasten oikeilla tunnuksilla (local.properties)."
     group = "verification"
     testClassesDirs = sourceSets.test.get().output.classesDirs

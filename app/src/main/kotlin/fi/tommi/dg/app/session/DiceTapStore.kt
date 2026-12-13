@@ -104,6 +104,39 @@ class SharedPrefsDiceRoll(private val prefs: SharedPreferences) : DiceRollStore 
 }
 
 /**
+ * Suurempi noppa jonon ensimmäiseksi vuoron alussa (Tommin tilaus 28.11.2026, palstan säie
+ * 64419: pelaaja on tottunut siihen että suurempi pelataan ensin). Sama tiedosto kuin muilla
+ * noppakytkimillä, koska laji on noppien järjestys laudalla. **Oletus päällä** (Tommin valinta),
+ * toisin kuin muilla: kytkin ei tee tekoa pelaajan puolesta, se vain valitsee kumman nopan
+ * ensimmäinen napautus käyttää. Vaihto napautuksella tai `Swap Dice`lla toimii kuten ennen.
+ * Mekanismi on `CompositionSession.higherDieFirst`.
+ */
+interface HigherDieFirstStore {
+
+    fun get(): Boolean
+
+    fun save(enabled: Boolean)
+}
+
+class SharedPrefsHigherDieFirst(private val prefs: SharedPreferences) : HigherDieFirstStore {
+
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE),
+    )
+
+    override fun get(): Boolean = prefs.getBoolean(KEY, true)
+
+    override fun save(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY, enabled).apply()
+    }
+
+    private companion object {
+        const val FILE_NAME = "dg_dice_tap"
+        const val KEY = "higher_die_first"
+    }
+}
+
+/**
  * `Next Game` ja `To Top` omien noppien paikalle keskikaistalle (Tommin havainto pelatessa ja
  * Fredericin huomio 17.10.2026, `docs/UI.md` › *Next Game noppien paikalle*). Noppakytkimien
  * kanssa koko vuoro kulkee keskikaistalla, ja paneelissa oleva `Next Game` oli ainoa käynti

@@ -24,7 +24,7 @@ tasks.test {
 
 // Erillinen tehtävä kaapattua korpusta vasten: ./gradlew :core-scrape:korpusTest
 // Raportti tulostuu ja tallentuu `core-scrape/build/korpus/`-kansioon.
-val korpusTest by tasks.registering(Test::class) {
+tasks.register<Test>("korpusTest") {
     description = "Ajaa korpusmittaukset raakasivut/-kansiota vasten."
     group = "verification"
     testClassesDirs = sourceSets.test.get().output.classesDirs

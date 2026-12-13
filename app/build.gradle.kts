@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
@@ -23,8 +22,8 @@ android {
         applicationId = "fi.tommi.dg"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "2.1"
+        versionCode = 26
+        versionName = "2.8"
 
         // Kielivalikoima on tässä eikä pelkästään res-kansioiden olemassaolossa: näin
         // kääntämättä jäänyt kieli ei pääse mukaan puolivalmiina.
@@ -32,7 +31,12 @@ android {
         // Käyttöliittymä on pelkkää englantia (päätös 5.8.2026, ks. docs/AVOIMET.md). Rivi jää
         // silti tähän: ilman sitä kirjastojen mukanaan tuomat käännökset päätyisivät
         // pakettiin, ja sovellus puhuisi kahta kieltä sekaisin laitteen kielen mukaan.
-        resourceConfigurations += listOf("en")
+        //
+        // AGP 9:n DSL:ssä sama asetus on `androidResources.localeFilters` (10.12.2026).
+    }
+
+    androidResources {
+        localeFilters += listOf("en")
     }
 
     buildFeatures {
@@ -57,7 +61,16 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Karsinta (R8) päälle 4.12.2026, kahdeksas arvo (`docs/ARVOT.md`): halvin puhelin
+            // halvimmalla datalla on mitta. Paketti oli 10,7 Mt, josta 8,8 Mt koodia, enimmäkseen
+            // kirjastojen käyttämätöntä osaa. Karsittu versio todennetaan laitteella ennen
+            // julkistusta, koska nimellä haettu koodi kaatuu vasta ajossa (`docs/RAKENNUS.md` › Karsinta).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = signingConfigs.findByName("julkaisu")
         }
         // Poikkeus tavallisesta: myös debug allekirjoitetaan julkaisuavaimella.

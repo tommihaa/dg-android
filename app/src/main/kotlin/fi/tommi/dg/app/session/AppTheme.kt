@@ -94,7 +94,20 @@ interface AppThemeStore {
     fun mutedSounds(): Set<String>
 
     fun saveMutedSounds(names: Set<String>)
+
+    /** Uuden ottelun ääni (Tommin valinta 8.12.2026, toteutettu 10.12.2026). Oletus gongi. */
+    fun matchSound(): MatchSound = MatchSound.GONG
+
+    fun saveMatchSound(sound: MatchSound) {}
 }
+
+/**
+ * Mikä soi kun `Next` tai `Next Game` tuo seuraavan ottelun (`WoodSound.MATCH`). Gongi on
+ * syntetisoitu, tuulikello ja koulukello ovat Wikimedia Commonsin public domain -äänityksiä
+ * (`tyokalut/aanitykset.md`). [RANDOM] arpoo jokaiselle ottelulle, ei samaa kahdesti
+ * peräkkäin, samaan tapaan kuin odotusanimaation satunnainen.
+ */
+enum class MatchSound { GONG, WIND_CHIME, SCHOOL_BELL, RANDOM }
 
 class SharedPrefsAppTheme(private val prefs: SharedPreferences) : AppThemeStore {
 
@@ -133,6 +146,13 @@ class SharedPrefsAppTheme(private val prefs: SharedPreferences) : AppThemeStore 
         prefs.edit().putStringSet(KEY_MUTED_SOUNDS, names).apply()
     }
 
+    override fun matchSound(): MatchSound =
+        MatchSound.entries.firstOrNull { it.name == prefs.getString(KEY_MATCH_SOUND, null) } ?: MatchSound.GONG
+
+    override fun saveMatchSound(sound: MatchSound) {
+        prefs.edit().putString(KEY_MATCH_SOUND, sound.name).apply()
+    }
+
     private companion object {
         const val FILE_NAME = "dg_app_theme"
         const val KEY = "app_theme"
@@ -140,5 +160,6 @@ class SharedPrefsAppTheme(private val prefs: SharedPreferences) : AppThemeStore 
         const val KEY_BUSY_DECO = "busy_deco_before"
         const val KEY_WOOD_SOUND = "wood_sound"
         const val KEY_MUTED_SOUNDS = "wood_sound_muted"
+        const val KEY_MATCH_SOUND = "match_sound"
     }
 }

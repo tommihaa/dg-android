@@ -315,6 +315,28 @@ class DgBoardWidthTest {
         assertTrue("$korkea ei ole suurempi kuin $kapea", korkea > kapea)
     }
 
+    /**
+     * **Pienellä puhelimella paneeli ei mahdu, mutta kortit mahtuvat** (Tommin valinta
+     * 3.12.2026, `docs/UI.md` › Pelaajakortit laudan sivumarginaalissa). Ilman tätä score oli
+     * 640×360 ja 592×320 dp:n vaakalaudalla vain `Players`in takana. Kuorella mitattiin
+     * 85 dp ja noin 105 dp; tässä sama luku johdetaan laskennasta, jotta rajan siirto tai
+     * laudan kasvu ei pudota kortteja hiljaa.
+     */
+    @Test
+    fun `pienen puhelimen vaakalaudalla kortit mahtuvat viereen`() {
+        // Ikkuna miinus ruudun 32 dp:n reunat ja 8 dp:n pystypehmuste, kuten yllä.
+        listOf(640 to 360, 592 to 320).forEach { (w, h) ->
+            val slot = (w - 32).dp
+            val frame = DgBoard.frameWidth(slot, (h - 8).dp, numberRow)
+            val spare = slot - frame - PANEL_GAP
+            assertTrue("${w}x$h: paneeli mahtuu ($spare), joten tapaus ei ole tämä", spare < PANEL_MIN)
+            assertTrue(
+                "${w}x$h: korteille jää $spare, raja ${DgBoard.MARGIN_CARDS_MIN}",
+                spare >= DgBoard.MARGIN_CARDS_MIN,
+            )
+        }
+    }
+
     /** Mahdoton tila ei saa tuottaa negatiivista leveyttä vaan pienimmän mahdollisen laudan. */
     @Test
     fun `olematon tila ei tuota negatiivista leveytta`() {

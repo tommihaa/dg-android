@@ -394,6 +394,17 @@ class CompositionSession private constructor(
         if (canSwap) copy(swapped = !swapped) else null
 
     /**
+     * Suurempi noppa jonon ensimmäiseksi, laitteen kytkin *Higher die first* (`docs/ASETUKSET.md`,
+     * `higher_die_first`). Sama teko kuin [swap], joten lähtevä kirjainjono saa sivun oman
+     * `S`-etuliitteen eikä mitään uutta. Ehto on [canSwap]: tuplassa ja ensimmäisen poiminnan
+     * jälkeen järjestys pysyy. Jo valmiiksi suurempi ensin palauttaa saman session.
+     */
+    fun higherDieFirst(): CompositionSession {
+        val shown = shownDice()
+        return if (canSwap && shown.first() < shown.last()) copy(swapped = !swapped) else this
+    }
+
+    /**
      * Poimii askeleen pisteeltä. Noppa valitaan ahneesti: ensimmäinen käyttämätön noppa
      * kulutusjärjestyksessä jolla poiminta pysyy jonkin laillisen vuoron sisällä.
      */
@@ -740,11 +751,17 @@ object LocalComposition {
      * [playGreedyBearoff] poimii ahneen uloskannon ([CompositionSession.prefillGreedy]) samoin
      * ehdoin. Se kokeillaan ensin, koska sen tulos sisältää pakolliset askeleet aina kun se
      * ei ole tyhjä; pakolliset poimitaan vain jos ahne ei poiminut mitään.
+     *
+     * [higherDieFirst] kääntää jonon suurempi noppa ensin ([CompositionSession.higherDieFirst])
+     * oraakkelin jälkeen ja ennen esipoimintaa. Oletus on tässä pois, jotta kutsuja joka ei
+     * tunne asetusta (botti, esikatselu) saa sivun järjestyksen; sovelluksen kytkimen oletus
+     * on päällä.
      */
     fun begin(
         board: BoardState,
         playForcedSteps: Boolean = false,
         playGreedyBearoff: Boolean = false,
+        higherDieFirst: Boolean = false,
     ): CompositionSession? {
         if (board.undoHref != null) return null
         val seat = board.resolveSeat() ?: return null
@@ -758,7 +775,9 @@ object LocalComposition {
 
         val session = CompositionSession.start(board, seat, ownDice, turns, action)
         if (!oracleAgrees(board, seat, session)) return null
-        val greedy = if (playGreedyBearoff) session.prefillGreedy() else session
+        // Järjestys ennen esipoimintaa: esipoiminta kokeilee ensin nykyistä järjestystä.
+        val ordered = if (higherDieFirst) session.higherDieFirst() else session
+        val greedy = if (playGreedyBearoff) ordered.prefillGreedy() else ordered
         return if (greedy.steps.isEmpty() && playForcedSteps) greedy.prefillForced() else greedy
     }
 

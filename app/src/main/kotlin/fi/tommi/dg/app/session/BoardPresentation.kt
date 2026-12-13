@@ -79,6 +79,12 @@ enum class BusyStyle {
     /** Sama seppele paikallaan, kiilto kulkee tyvestä latvaan (4.10.2026). */
     LAUREL_SHIMMER,
 
+    /** Sydänkäyrä vierii vasemmalle, kärki paikallaan (`BusyHeart.kt`, Tommin valinta B 8.12.2026). */
+    HEART_TRACE,
+
+    /** Käärme kulkee sydänkäyrää, ruumis on käyrän jälki (Tommin valinta E 8.12.2026). */
+    HEART_SNAKE,
+
     /**
      * Arpa muodoista joka odotuksella, ei samaa kahdesti peräkkäin; muoto pysyy saman odotuksen
      * ajan (Tommin tilaus ja valinta 22.9.2026). Ei ole muoto vaan tapa valita muoto, joten

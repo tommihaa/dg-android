@@ -7,6 +7,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,13 +56,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.calculateCentroid
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.ui.geometry.Offset
@@ -965,6 +962,9 @@ private val BRACKET_HEADER = 24.dp
 /** Pienin zoom: 512 pelaajan kaavio (18 432 dp) mahtuu silloin tabletin korkeuteen. */
 private const val BRACKET_MIN_SCALE = 0.05f
 
+/** Yhden zoomipainalluksen kerroin. Täydestä koosta pienimpään on kahdeksan painallusta. */
+private const val BRACKET_ZOOM_STEP = 1.5f
+
 /**
  * Turnaussivu: ilmoittautuneet, säännöt ja kaavio, ja kaavion alla kiinteä kierrospalkki.
  *
@@ -974,10 +974,12 @@ private const val BRACKET_MIN_SCALE = 0.05f
  * (kiinnitetty kierrospalkki, nipistyszoomi ja hyppynapit `Find me` mukaan lukien) ja valitsi
  * yhdistelmän: palkki ja zoomi, ja palkin päähän `Find me`. Hyppynapit jäivät pois.
  *
- * **Nipistys on koko näkymän ele eikä kaavion.** Ensimmäisessä versiossa tunnistin oli kaaviossa,
- * ja loitonnettu kaavio kutistui niin pieneksi ettei lähennys osunut siihen (Tommin
- * laitekokeilu 8.11.2026). Nyt tunnistin on luettelon päällä, ja se ottaa eleen alkuvaiheessa
- * ennen vieritystä vain kun sormia on kaksi.
+ * **Zoomi on napit eikä nipistys (Tommin päätös 2.12.2026).** Nipistys toimi vain hitaasti
+ * ja kun sormia ei liikuttanut heti: ensimmäinen sormi ehti aloittaa vierityksen ennen toista,
+ * ja vieritys rajattiin edellisen kuvan mittoihin (laitemittaus 2.12.2026, siirrosta toteutui
+ * 13–65 %). Korjausyrityksen jälkeen Tommi valitsi napit `−` ja `+` kaavion päälle oikeaan
+ * alakulmaan, ja nipistys poistettiin. Painallus muuttaa kokoa [BRACKET_ZOOM_STEP]-kertaisesti
+ * ja näkyvän kaavion keskikohta pysyy paikallaan.
  */
 @Composable
 private fun EventContent(page: EventPage, selfName: String?, onOpenPath: (String) -> Unit) {
@@ -994,18 +996,36 @@ private fun EventContent(page: EventPage, selfName: String?, onOpenPath: (String
     val padPx = with(density) { BRACKET_PAD_H.toPx() }
     val selfCell = remember(page, selfName) { latestSelfCell(page, selfName) }
 
-    val onPinch: (Float, Offset) -> Unit = { zoom, centroid ->
-        val next = (scale * zoom).coerceIn(BRACKET_MIN_SCALE, 1f)
+    val anchor = remember { ZoomAnchor() }
+
+    // Ankkuripiste pysyy paikallaan: sisällön piste siirtyy suhteessa, joten vieritys
+    // siirtyy saman verran. Vierityksiä ei siirretä heti, koska vieritystila rajaa siirron
+    // edellisen kuvan mittoihin: lähennettäessä kaavio on jo kasvanut mutta raja ei, ja siirto
+    // leikkautui (nipistyksen laitemittaus 2.12.2026). Tavoite kirjataan ja asetetaan vasta kun
+    // uusi koko on mitattu: vaaka kaavion asettelussa ([ZoomAnchor.h]), pysty luettelon
+    // seuraavassa mittauksessa (`requestScrollToItem`).
+    val zoomBy: (Float) -> Unit = { factor ->
+        val target = scale * factor
+        // Kerrannaiset eivät osu täsmälleen ykköseen, joten lähes täysi koko pyöristyy siihen.
+        val next = (if (target > 0.98f) 1f else target).coerceIn(BRACKET_MIN_SCALE, 1f)
         val ratio = next / scale
         if (ratio != 1f) {
+            // Ankkuri on kaavion näkyvän osan keskikohta eikä ruudun. Loitonnettu kaavio on
+            // ruutua kapeampi ja matalampi, ja ruudun keskikohta osui silloin tyhjään: lähennys
+            // valui kohti sitä, oikealle ja alas (tabletilla 2.12.2026, kolme painallusta vei
+            // kierroksille 4–7).
+            val info = listState.layoutInfo
+            val centreX = (anchor.visibleWidth.takeIf { it > 0 } ?: viewportWidth) / 2f
             scale = next
-            // Nipistyksen keskipiste pysyy sormien alla: sisällön piste siirtyy suhteessa,
-            // joten vieritys siirtyy saman verran. Pystysuunnassa piste luetaan kaavion
-            // omasta yläreunasta, ja kun kaavio ei ole näkyvissä, pystyvieritys jää ennalleen.
-            hScroll.dispatchRawDelta((hScroll.value + centroid.x) * (ratio - 1f))
-            listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == bracketIndex }?.let { item ->
-                val inside = centroid.y - item.offset
-                if (inside > 0f) listState.dispatchRawDelta(inside * (ratio - 1f))
+            val h = anchor.h ?: hScroll.value.toFloat()
+            anchor.h = ((h + centreX) * ratio - centreX).coerceAtLeast(0f)
+            // Pystysuunnassa piste luetaan kaavion omasta yläreunasta, ja kun kaavio ei ole
+            // näkyvissä, pystyvieritys jää ennalleen.
+            info.visibleItemsInfo.firstOrNull { it.index == bracketIndex }?.let { item ->
+                val top = item.offset.toFloat()
+                val bottom = (item.offset + item.size).toFloat()
+                val centreY = (maxOf(top, 0f) + minOf(bottom, info.viewportSize.height.toFloat())) / 2f
+                listState.requestItemTop(bracketIndex, centreY - (centreY - top) * ratio, info)
             }
         }
     }
@@ -1028,73 +1048,83 @@ private fun EventContent(page: EventPage, selfName: String?, onOpenPath: (String
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        DgLazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .onSizeChanged { viewportWidth = it.width }
-                .then(if (hasBracket) Modifier.pinchToZoom(onPinch) else Modifier),
-            state = listState,
-        ) {
-            // Ilmoittautuneiden määrä sivun omasta rivistä, vain kun sivulla on sellainen
-            // (Michael R 19.10.2026). Sääntökohtien yläpuolella, koska se on se luku jonka perään
-            // kysytään ennen kuin ilmoittaudutaan.
-            page.registered?.let { count ->
-                item {
+        Box(modifier = Modifier.weight(1f)) {
+            DgLazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { viewportWidth = it.width },
+                state = listState,
+            ) {
+                // Ilmoittautuneiden määrä sivun omasta rivistä, vain kun sivulla on sellainen
+                // (Michael R 19.10.2026). Sääntökohtien yläpuolella, koska se on se luku jonka perään
+                // kysytään ennen kuin ilmoittaudutaan.
+                page.registered?.let { count ->
+                    item {
+                        SelectionContainer {
+                            Text(
+                                text = page.invited?.let { stringResource(R.string.page_registered_of_invited, count, it) }
+                                    ?: pluralStringResource(R.plurals.page_registered_players, count, count),
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+                items(page.conditions, contentType = { DgStripedRow }) { condition ->
                     SelectionContainer {
-                        Text(
-                            text = page.invited?.let { stringResource(R.string.page_registered_of_invited, count, it) }
-                                ?: pluralStringResource(R.plurals.page_registered_players, count, count),
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = condition.heading,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(text = condition.text, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                if (!hasBracket) {
+                    item {
+                        SelectionContainer {
+                            Text(
+                                text = stringResource(R.string.page_no_brackets),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        }
+                    }
+                } else {
+                    item {
+                        BracketGrid(
+                            page = page,
+                            selfName = selfName,
+                            onOpenPath = onOpenPath,
+                            hScroll = hScroll,
+                            scale = { scale },
+                            anchor = anchor,
                         )
                     }
                 }
-            }
-            items(page.conditions, contentType = { DgStripedRow }) { condition ->
-                SelectionContainer {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = condition.heading,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(text = condition.text, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-            if (!hasBracket) {
                 item {
                     SelectionContainer {
                         Text(
-                            text = stringResource(R.string.page_no_brackets),
+                            text = stringResource(R.string.page_bracket_note),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp),
                         )
                     }
                 }
-            } else {
-                item {
-                    BracketGrid(
-                        page = page,
-                        selfName = selfName,
-                        onOpenPath = onOpenPath,
-                        hScroll = hScroll,
-                        scale = { scale },
-                    )
-                }
             }
-            item {
-                SelectionContainer {
-                    Text(
-                        text = stringResource(R.string.page_bracket_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
+            if (hasBracket) {
+                BracketZoomButtons(
+                    scale = scale,
+                    onZoomIn = { zoomBy(BRACKET_ZOOM_STEP) },
+                    onZoomOut = { zoomBy(1f / BRACKET_ZOOM_STEP) },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                )
             }
         }
         if (hasBracket) {
@@ -1203,27 +1233,78 @@ private fun Modifier.scaledContent(scale: () -> Float): Modifier = layout { meas
 }
 
 /**
- * Kahden sormen nipistys koko näkymässä. Tapahtumat luetaan alkuvaiheessa (`Initial`), joten
- * ele ehtii ennen luettelon ja kaavion vieritystä; yhden sormen veto jää vieritykselle, koska
- * tapahtumia kulutetaan vasta kun painettuja osoittimia on kaksi. [onPinch] luetaan
- * [rememberUpdatedState]-tilasta, jotta tunnistin ei jää vanhaan sulkeumaan.
+ * Zoomin napit kaavion päällä oikeassa alakulmassa (Tommin valinta 2.12.2026 kolmesta
+ * paikasta: kierrospalkki, kelluvat napit, yläpalkki). `+` on ylempänä, koska se suurentaa.
+ * Nappi himmenee rajalla: `+` täydessä koossa ja `−` pienimmässä. Nappien nimet ovat
+ * ruudunlukijalle sanoina, koska merkki `−` luetaan eri tavoin eri moottoreilla.
  */
 @Composable
-private fun Modifier.pinchToZoom(onPinch: (Float, Offset) -> Unit): Modifier {
-    val current by androidx.compose.runtime.rememberUpdatedState(onPinch)
-    return pointerInput(Unit) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            do {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.changes.count { it.pressed } >= 2) {
-                    val zoom = event.calculateZoom()
-                    if (zoom != 1f) current(zoom, event.calculateCentroid(useCurrent = true))
-                    event.changes.forEach { if (it.positionChanged()) it.consume() }
-                }
-            } while (event.changes.any { it.pressed })
+private fun BracketZoomButtons(
+    scale: Float,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val zoomIn = stringResource(R.string.page_bracket_zoom_in)
+    val zoomOut = stringResource(R.string.page_bracket_zoom_out)
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.FilledTonalIconButton(
+            onClick = onZoomIn,
+            enabled = scale < 1f,
+            modifier = Modifier.size(48.dp).semantics { contentDescription = zoomIn },
+        ) {
+            Text("+", style = MaterialTheme.typography.titleLarge)
+        }
+        androidx.compose.material3.FilledTonalIconButton(
+            onClick = onZoomOut,
+            enabled = scale > BRACKET_MIN_SCALE,
+            modifier = Modifier.size(48.dp).semantics { contentDescription = zoomOut },
+        ) {
+            Text("−", style = MaterialTheme.typography.titleLarge)
         }
     }
+}
+
+/**
+ * Zoomin vaakatavoite, joka odottaa uuden koon mittausta. Tila, jotta sen kirjaus herättää
+ * kaavion asettelun silloinkin kun kaavion ulkomitat eivät muutu (leveä kaavio täyttää ruudun
+ * leveyden kaikilla zoomeilla).
+ */
+private class ZoomAnchor {
+    var h by mutableStateOf<Float?>(null)
+
+    /** Kaavion näkyvä leveys viime asettelusta: ruudun leveys, tai kaavion jos se on kapeampi. */
+    var visibleWidth = 0
+}
+
+/**
+ * Vierittää luettelon niin, että rivin [index] yläreuna on [top] pikseliä ruudun yläreunasta,
+ * seuraavassa mittauksessa eikä heti. Positiivinen [top] tarkoittaa että rivin yläpuolella
+ * näkyy aiempia rivejä; niiden korkeudet luetaan nykyisestä asettelusta [info], koska zoomi
+ * ei muuta niitä. Kun yläpuolella ei ole tarpeeksi rivejä, luettelo jää alkuunsa.
+ */
+private fun androidx.compose.foundation.lazy.LazyListState.requestItemTop(
+    index: Int,
+    top: Float,
+    info: androidx.compose.foundation.lazy.LazyListLayoutInfo,
+) {
+    if (top <= 0f) {
+        requestScrollToItem(index, (-top).roundToInt())
+        return
+    }
+    val sizes = info.visibleItemsInfo.associate { it.index to it.size }
+    var remaining = top
+    var at = index
+    while (at > 0) {
+        val size = sizes[at - 1] ?: break
+        at--
+        remaining -= size + info.mainAxisItemSpacing
+        if (remaining <= 0f) {
+            requestScrollToItem(at, (-remaining).roundToInt())
+            return
+        }
+    }
+    requestScrollToItem(at, 0)
 }
 
 /** Kaavion ruudukon yksi rivi: ensimmäisen kierroksen solun korkeus. */
@@ -1253,6 +1334,7 @@ private fun BracketGrid(
     onOpenPath: (String) -> Unit,
     hScroll: androidx.compose.foundation.ScrollState = rememberScrollState(),
     scale: () -> Float = { 1f },
+    anchor: ZoomAnchor? = null,
 ) {
     val lineColor = MaterialTheme.colorScheme.outline
     // Myöhempien kierrosten voittajasolu on ottelulinkki eikä kanna käyttäjänumeroa, joten
@@ -1264,6 +1346,17 @@ private fun BracketGrid(
     }
     Row(
         modifier = Modifier
+            // Zoomin vaakatavoite asetetaan tässä: vieritys on juuri mitannut sisällön
+            // uudessa koossa, joten sen raja on ajan tasalla, ja sijoitus lukee uuden arvon.
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                anchor?.visibleWidth = placeable.width
+                anchor?.h?.let { target ->
+                    anchor.h = null
+                    hScroll.dispatchRawDelta(target - hScroll.value)
+                }
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            }
             .horizontalScroll(hScroll)
             .scaledContent(scale)
             .padding(horizontal = BRACKET_PAD_H, vertical = BRACKET_PAD_V),
@@ -1702,8 +1795,14 @@ internal fun PlayerTournamentRowView(
         modifier = Modifier.weight(1f).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        // Alkamiskuukausi nimen perään Tournament Hallista (Tommin valinta 2.12.2026), kun
+        // halli on kerran nähnyt turnauksen. Alkamaton turnaus jää ilman.
+        val starts = LocalTournamentStarts.current
         Text(
-            text = row.name.orEmpty(),
+            text = nameWithMonth(
+                row.name.orEmpty(),
+                row.eventId?.let(starts::start)?.let(StartMonth::fromSite),
+            ),
             style = MaterialTheme.typography.bodyLarge,
             color = tournamentRarityColor(row.eventId, row.name, rounds) ?: Color.Unspecified,
         )
@@ -2214,6 +2313,16 @@ internal fun MessageComposer(
                     text = recipient?.let { stringResource(R.string.page_message_to, it) }
                         ?: stringResource(R.string.page_message_label),
                 )
+            },
+            // Clear kuten viestiruudun vastauskentässä (Tommin tilaus 6.12.2026).
+            trailingIcon = if (draft.isNotEmpty() && !sending) {
+                {
+                    TextButton(onClick = { onDraftChange("") }) {
+                        Text(stringResource(R.string.messages_reply_clear))
+                    }
+                }
+            } else {
+                null
             },
             supportingText = {
                 Text(stringResource(R.string.messages_reply_count, draft.length))

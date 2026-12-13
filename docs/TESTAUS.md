@@ -915,6 +915,11 @@ tulisi vastaan vasta kymmenissä tuhansissa viesteissä.
 
 ### Debug ja release mitattuna samalla kuorella (22.9.2026)
 
+**Vanhentunut vertailukohtana 4.12.2026 alkaen:** releasessa on karsinta (R8), joten debug ja
+release eroavat nyt myös koodiltaan. Julkistusta ennen ajetaan karsittu release laitteella
+(`docs/JULKAISU.md` › Julkistuksen pakollinen laiteajo karsitulla releasella). Alla oleva mittaus
+on tehty ennen karsintaa.
+
 Kysymys oli onko pelatessa eroa laitteelle asennetun debugin ja kauppaan menevän releasen
 välillä. Koodissa eroa ei ole: `BuildConfig.DEBUG`-haaroja ei ole yhtään, ja `isMinifyEnabled`
 on `false` molemmissa, joten R8 ei muuta mitään. Ero on `debuggable`-lipussa, ja se näkyy

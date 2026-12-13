@@ -198,6 +198,15 @@ käytännön seuraus on että X-22-laudalla voi pitää sivuston noppaesityksen.
   Seppeleet ovat omissa väreissään eivätkä seuraa lautaa, koska kulta on muodon syy; vaaleassa
   teemassa ne ovat tummaa pronssia kuten deco-viimeistelyn paljaat muodot. Deco-kytkin ei
   muuta niitä (`BusyLaurel.kt`).
+  **Yhdeksäs ja kymmenes arvo päätettiin 8.12.2026** Tommin valinnalla näytesivulta
+  (claude.ai-artefakti *Sydänkäyrä ja tuulikellot*, viisi liikkuvaa ehdokasta). `HEART_TRACE`
+  on sydänkäyrä, joka vierii vasemmalle kärjen pysyessä paikallaan (ehdokas B). `HEART_SNAKE`
+  on käärme, jonka pää kulkee sydänkäyrää ja jonka ruumis on käyrän jälki (ehdokas E), kiilan
+  kahdella värillä ja kehäkäärmeen päällä. `RANDOM` arpoo myös niiden joukosta. Pysähtynyt
+  kuva näyttää kokonaisen lyönnin eikä suoraa viivaa, koska suora viiva luetaan sydämen
+  pysähdykseksi. **Toteutettu 10.12.2026** (`BusyHeart.kt`): kaavat ja mittasuhteet ovat näytesivun, tahti 60 lyöntiä minuutissa, mitta 84 × 48 dp kuten ääretön-käärmeellä. Pysähtynyt kuva näytetään kun laitteen animaatiot ovat pois (vaiheet 0,35 ja 0,42 kuten näytesivulla). Laitteella (Pixel 8a) kaksi muutosta näytesivusta: sydänkäyrän viiva on 0,04 korkeudesta, koska 0,07 teki kapeasta QRS-piikistä pylvään, ja käärmeen paksumpi ruumis kokeiltiin ja palautettiin näytesivun mittoihin. Deco-viimeistely antaa samoille muodoille decon värit ilman rattaita. Kortit `Heart trace scrolling past` ja `Snake drawing a heart trace`. Samat muodot tulevat
+  Anti-Backgammonin laudalle valittavina, koska Tommi haluaa yhtenäisen tyylin pelaajille,
+  jotka pelaavat molempia (*"eräänlainen brand"*, 8.12.2026; `Anti-Backgammon/docs/ULKOASU.md`).
 
 **Kolmas paikallinen kytkin 2.9.2026, ja se on eri lajia: teko eikä esitys.**
 `forced_steps` (`ForcedStepsStore`, oletus pois) poimii pakolliset askeleet valmiiksi kun
@@ -314,11 +323,37 @@ Kytkimet ovat Board-ryhmän *Links on the board* -osiossa. *Show Swap Dice* -sel
 yhteyden Playing-ryhmän *Swap the dice by tapping them* -kytkimeen, ja se kertoo saman toisin
 päin. Kytkimiä ei sidota toisiinsa.
 
+**Vähimmät napit 3.12.2026** (Tommin valinnat, `docs/UI.md` › *Vähimmät napit: esiasetus*).
+Samassa `dg_board_extras`-tiedostossa avaimet `roll_dice`, `double` ja `submit_move` (oletus
+päällä), esiasetuksen `fewest` (oletus pois) ja sitä edeltävät kytkimet etuliitteellä
+`fewest_before_`. Esiasetus kirjoittaa myös `dg_dice_tap`-tiedoston kolme napautusta. Kumpikin
+tiedosto on jo siirtotiedostossa, joten uutta riviä ei tarvita.
+Esiasetuksen nimi on 4.12.2026 alkaen *Tap to play*, avaimet säilyivät. Ahtaan näytön
+ilmoituksen kuittaus on omassa tiedostossaan `dg_small_screen_hint` (avain `seen`), jota
+siirtotiedosto ei tarkoituksella kuljeta (`docs/UI.md` › *Ahdas näyttö ohjaa Tap to playhin*).
+
 **Neljäs noppakytkin 17.10.2026: `next_on_dice`** samassa `dg_dice_tap`-tiedostossa
 (`NextOnDiceStore`, oletus pois). Se tuo `Next Game`n ja `To Top`in omien noppien paikalle
 keskikaistalle sivupaneelin sijaan. Tommin havainto pelatessa ja Fredericin huomio, oma kytkin
 eikä `dice_submit`in seuraaja (Tommin valinta). Ehdot ja perustelu: `docs/UI.md` › *Next Game
 noppien paikalle*.
+
+**Viides noppakytkin 28.11.2026: `higher_die_first`** samassa `dg_dice_tap`-tiedostossa
+(`HigherDieFirstStore`, **oletus päällä**, Tommin valinta). Palstan säikeessä 64419 pelaaja
+kertoi olevansa tottunut siihen, että suurempi noppa pelataan ensin, mutta laudalla pienempi
+oli joskus jonossa ensin. Syy oli se, että kokoaminen piti sivun heittojärjestyksen
+(`CompositionSession.displayedDice`). Ensimmäinen napautus käyttää jonon ensimmäistä noppaa
+jolla askel sopii. Sama kytkin tehtiin Anti-Backgammonin selainlaudalle (`diceHigh`).
+
+Kytkin järjestää vain jonon vuoron alussa (`LocalComposition.begin`, oraakkelin jälkeen ja ennen
+esipoimintaa). Teko on sama kuin `Swap Dice`, joten lähtevä jono saa sivun oman
+`S`-etuliitteen. Noppien vaihto napautuksella ja `Swap Dice` toimivat ennallaan. Tuplassa
+ei muutu mitään. Kun kytkin laitetaan päälle kesken vuoron eikä kumpaakaan noppaa ole käytetty,
+jono järjestetään lautaruutuun palatessa (`BoardViewModel.higherDieFirstSetting`). Vain muutos
+pois→päälle järjestää, joten pelaajan oma vaihto säilyy laitteen kääntyessä, eikä pois
+kytkeminen käännä jonoa takaisin. Oletus on päällä toisin kuin muilla noppakytkimillä, koska
+kytkin ei tee mitään pelaajan puolesta. Sivun omalla laudalla (kokoaminen ei käynnistynyt)
+kytkin ei vaikuta, sama raja kuin noppien painalluksella.
 
 **Oletukset ovat nykyinen käytös** (`COUNTER` ja `AWAY`), eikä se seuraa `board_style`n
 sivustouskollisesta oletuksesta: kumpikin kytkin syntyi havainnosta eikä viasta, ja
@@ -780,6 +815,75 @@ you can't move from` ja `Gong for the next match`. Ruudut ovat aina näkyvissä 
 harmaa myös silloin kun painalluskytkin on pois, koska ääni ei silloin soi muutenkaan.
 Tallennus on joukko poisjätettyjä nimiä samassa tiedostossa (`dg_app_theme`, avain
 `wood_sound_muted`), joten oletus on kaikki valittuina ja valinta kulkee asetusten siirrossa.
+
+**Ottelun äänen valinta (päätetty 8.12.2026, toteutettu 10.12.2026).** Tommin ehdotus oli tuulikello
+gongin sijaan, ja näytteiden jälkeen hän päätti että se tulee gongin rinnalle eikä tilalle.
+Valinnassa on neljä arvoa samaan tapaan kuin odotusanimaatiossa: gongi, tuulikello, koulukello
+ja satunnainen, joka arpoo äänen joka ottelulle. Tuulikello on oikea äänitys eikä synteesi:
+Wikimedia Commonsin `Windchimes.ogg` (public domain, tekijän luovutus), josta näytesivun ote M
+oli 2,6 sekuntia. Koulukello tuli samana päivänä Tommin pyynnöstä saada näyte oikeasta kellosta.
+CC0- tai public domain -lisenssillä löytyi vain koulukelloja, ja kahdesta otteesta Tommi valitsi
+N2:n: Commonsin `Old school bell 5.ogg` (public domain, PDsounds), 2,6 sekuntia alusta.
+Käsikelloa ravistellaan, joten se kilahtaa noin kahdesti sekunnissa eikä ole yksi isku.
+Lähteet ja lisenssit: `tyokalut/aanitykset.md`.
+Äänettömyyslinja ei laajene, koska tapahtumia ei tule lisää: sama ruutu kattaa valitun äänen, ja
+sen nimi on 10.12.2026 alkaen `Sound for the next match` (ennen `Gong for the next match`).
+
+**Toteutus 10.12.2026.** Ruudun alla on neljä sisennettyä valintaa: `Gong`, `Wind chime`,
+`School bell` ja `A different one each match`. Ne ovat harmaita kun ääni ei soi (kytkin pois tai
+ruutu tyhjä). Valinta tallentuu teeman tiedostoon (`dg_app_theme`, avain `match_sound`,
+`MatchSound`), joten se kulkee asetusten siirrossa. Soitin lukee valinnan soittohetkellä
+(`WoodSoundPlayer`), joten lautaruutu ei tarvitse sitä, ja rivin `Play` soittaa valitun.
+Satunnainen ei soita samaa kahdesti peräkkäin (`pickMatchSound`, `MatchSoundAndHeartTest`).
+Tiedostot ovat näytesivun otteet sellaisinaan (SHA-256 täsmää näytesivun tiedostoihin)
+Ogg Vorbisiksi muunnettuina: `match_wind_chime.ogg` 37 kt ja `match_school_bell.ogg` 45 kt.
+Todennettu Pixelillä: valinnat näkyvät ruudun alla, ja `Wind chime` kirjoitti
+`match_sound`-avaimeen `WIND_CHIME`. **Äänen kuuleminen pelissä jää Tommille.**
+
+**Satunnainen on ottelun oma ääni (Tommin valinta 10.12.2026).** Tommin ajatus: ottelukohtainen
+lauta ja ottelun ääni yhdessä tunnistavat ottelun ilman vastustajan nimeä. Kolmesta tulkinnasta
+(oma ääni ottelulle, ääni seuraa lautaa, oma ääni vastustajalle) Tommi valitsi ensimmäisen.
+`A different one each match` laskee äänen ottelun numerosta kuten `boardForMatch` laudan, eikä
+arvo sitä soittohetkellä, joten sama ottelu soi aina samalla äänellä. Numero sekoitetaan eri
+tavalla kuin laudassa (`match-sound:`-etuliite), jotta ääni ei seuraa lautaa. Oletusjoukon
+kolmella laudalla yhdistelmiä on yhdeksän, ja testi `laudallaJaAanellaOnYhdeksanYhdistelmaa`
+todentaa ne 201 peräkkäisestä ottelun numerosta. Asetusruudun `Play` ei tunne ottelua, joten se
+arpoo kuten ennen. **Luettelosta avattu ottelu alkaa yhä hiljaa** (Tommin valinta samana päivänä):
+ääni soi vain kun `Next` tai `Next Game` tuo ottelun, joten tunnistus toimii Next-kulussa.
+
+**Noppien ja nappulan ääni seuraa lautaa (Tommin tilaus ja valinta 10.12.2026, ehdokkaat
+kuunneltavina).** Tommi: *"Dice ja Checkers kaipaa myös vaihtelua"*. Neljästä tulkinnasta (pieni
+vaihtelu joka soitolla, useita versioita arvalla, valittava ääni, ääni seuraa lautaa) Tommi valitsi
+viimeisen, ja ehdokkaat kuunnellaan ensin näytesivulla *Laudan äänet* (claude.ai-artefakti).
+Ehdokkaat tuottaa `tyokalut/lautaaanet.py` samalla modaalisynteesillä kuin `puuaanet.py`, laudan
+pinnan neljällä luvulla (sävel, soiminen, napsahdus ja sen pehmeys) sekä pohjan tömähdyksellä.
+Pinta on Clauden tulkinta laudan kuvasta: sivustouskollinen pitää nykyiset äänet, X-22 kova
+turnauslauta, variantti ja Deco huopaa (Decon nappulassa kultarenkaan helähdys), nahkalauta nahkaa
+ja puulaudat puulajinsa mukaan. Mitattu ero: noppien taajuuspainopiste 1 175 Hz (variantti) –
+4 060 Hz (Maple), nykyinen 3 552 Hz. **Toteutus odottaa Tommin valintaa.** Ottelukohtaisen laudan
+kanssa äänet vaihtuvat otteluittain samalla kun lauta.
+
+**Synteesi hylätty, toinen kierros oikeista äänityksistä (10.12.2026).** Tommi kuunteli
+ensimmäisen kierroksen: *"autenttisempia ääniä kaipaan, nuo ei pääse jatkoon"*. Wikimedia
+Commonsissa ei ollut noppa- eikä nappulaäänityksiä. Freesoundista löytyi CC0-äänityksiä, joista
+11 kuunteluversiota (noin 9 Mt) ladattiin Tommin luvalla. Otteet leikkaa `tyokalut/lautaotteet.py`
+laskeutumisen tai iskun kohdalta (alku tunnistettu verhokäyrästä, ote alkaa iskusta, häivytys
+loppuun). Paras löytö on Freesound 167566: kaksi noppaa heitetään backgammon-laudalle, viisi
+heittoa, joista puulaudat saavat kukin omansa. Huopalaudoille on pehmeään alustaan vierivät nopat
+(815672) ja huovalle kaadetut (185982), nahkalaudalle nahkakupista lyödyt (151165). Nappulan ääni
+on shakkinappulan isku puulautaan (629181) ja X-22:lla kevyt napsahdus (546119). Huovalle asetetusta
+nappulasta ei löytynyt äänitystä, joten huopalaudoilla isku on alipäästetty (2,2 ja 3,5 kHz) ja
+nahkalaudalla 4,5 kHz. Näytesivun toinen kierros tallentaa valinnat eri dokumenttiin
+(`valinnat/kierros2`).
+
+**Valittu ja toteutettu 10.12.2026.** Tommi merkitsi hyviksi variantin, Decon, Maplen, nahkalaudan
+ja lisänäytteen Puu A (*"Nyt oli paljon hyviä joten jätin keskinkertaiset pois"*). Kahteen
+jatkokysymykseen hän valitsi suositukset: merkitsemättömät laudat jakavat hyväksytyt äänet (Walnut
+ja Olive Puu A:n nopat ja Maplen nappula, X-22 Maplen molemmat), ja sivustouskollinen saa Maplen
+äänet, joten synteesiä ei jää noppiin eikä nappuloihin. Toteutus: `boardSoundRes` laudan mukaan,
+soitin saa laudan soittohetkellä (`BoardScreen`in `style`, ottelukohtaisen laudan kanssa ottelun
+lauta), ja asetusruudun `Play` soittaa valitun laudan äänen. Yhdeksän Ogg-tiedostoa, yhteensä
+100 kt; `wood_dice.wav` ja `wood_checker.wav` poistettiin. Lähteet: `tyokalut/aanitykset.md`.
 Suodatus tehdään lautaruudulla soittokohdassa (`BoardScreen`), ei `woodSoundFor`issa: pois
 jätetty ääni ei anna vuoroa toiselle äänelle, eli uudet nopat ilman noppaääntä ovat hiljaiset
 eivätkä kolahda nappulana. Todennettu tabletilla 14.10.2026: ruudut kytkimen ollessa päällä ja pois

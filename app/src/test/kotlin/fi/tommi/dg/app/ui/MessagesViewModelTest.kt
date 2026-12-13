@@ -286,6 +286,50 @@ class MessagesViewModelTest {
 
     // --- Tuonti (Tommin tilaus 16.9.2026: laajennus muistutuksiin ja fraaseihin, vain lisää) ---
 
+    /** Selainsivujen tiedosto sellaisena kuin käyttäjäskripti sen kirjoittaa (13.12.2026). */
+    private fun sivutiedosto(vararg sivut: Pair<Long, String>): String {
+        fun esc(t: String) = t.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+        return sivut.joinToString(",", prefix = "{\"format\":\"dailygammon.pages\",\"version\":1,\"pages\":[", postfix = "]}") { (at, html) ->
+            "{\"url\":\"http://dailygammon.com/bg/nextgame\",\"capturedAtEpochMillis\":$at,\"html\":\"${esc(html)}\"}"
+        }
+    }
+
+    @Test
+    fun `selaimen sivut tuodaan viesteiksi ja sama chat-sivu kirjoittuu kerran`() {
+        // Tommin päätös 13.12.2026: selaimessa luettu viesti tulee arkistoon tuonnilla.
+        // Sama lautasivu kahdesti eri hetkellä (selain näytti sen uudelleen) on yksi viesti.
+        val chat = java.io.File("../core-scrape/src/test/resources/fixtures/chat_thread_says.html").readText()
+        val foorumi = java.io.File("../core-scrape/src/test/resources/fixtures/forum_read.html").readText()
+        val malli = malli(RecordingFetcher { DgResponse.Ok(PIKAVIESTI) })
+        val tiedosto = sivutiedosto(1_000L to PIKAVIESTI, 2_000L to chat, 3_000L to chat, 4_000L to foorumi)
+
+        runTest(dispatcher) {
+            malli.importJson(tiedosto)
+            val tulos = malli.import.value as ImportUiState.Done
+            assertEquals(2, tulos.messages)
+            assertEquals(1, tulos.alreadyHere)
+            // Viestitön sivu ei kirjoitu, mutta se ei ole hiljainen.
+            assertEquals(1, tulos.unreadable)
+            val rivit = dao.rows.value
+            assertEquals(setOf("Great match!", "just too good for me for sure ..."), rivit.map { it.body }.toSet())
+            assertEquals(2_000L, rivit.single { it.source == MessageSource.GAME_MESSAGE }.receivedAtEpochMillis)
+
+            malli.importJson(tiedosto)
+            val toinen = malli.import.value as ImportUiState.Done
+            assertEquals(0, toinen.messages)
+            assertEquals(2, dao.rows.value.size)
+        }
+    }
+
+    @Test
+    fun `tuntematon tiedosto ei ole arkisto eika sivutiedosto`() {
+        val malli = malli(RecordingFetcher { DgResponse.Ok(PIKAVIESTI) })
+        runTest(dispatcher) {
+            malli.importJson("""{"format":"jotain.muuta"}""")
+            assertEquals(ImportUiState.NotAnArchive, malli.import.value)
+        }
+    }
+
     @Test
     fun `vienti kantaa merkityt asemat ja tuonti lisaa vain puuttuvat`() {
         // Tommin valinta 20.10.2026: merkit arkistotiedostoon muistutusten rinnalle.

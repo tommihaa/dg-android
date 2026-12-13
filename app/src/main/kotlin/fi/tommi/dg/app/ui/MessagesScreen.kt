@@ -125,6 +125,9 @@ fun MessagesScreen(
      */
     filter: String?,
     onFilterChange: (String?) -> Unit,
+    /** Pelaajalistan järjestys sarakeotsikoista (4.12.2026), ks. [InboxOrder]. */
+    order: InboxOrder = InboxOrder(),
+    onOrderChange: (InboxOrder) -> Unit = {},
     /** Keskustelut joihin on haettu viesti tällä käynnillä, ks. [MessagesViewModel.fresh]. */
     fresh: Set<String> = emptySet(),
     /** Viesti jonka alla vastauskenttä on auki, tai null. Ks. [MessagesViewModel.replyTarget]. */
@@ -266,6 +269,8 @@ fun MessagesScreen(
                 if (filter == null) {
                     conversationList(
                         messages = messages,
+                        order = order,
+                        onSort = { key -> onOrderChange(order.tapped(key)) },
                         fresh = fresh,
                         onOpen = onFilterChange,
                         replyTargetId = replyTargetId,
@@ -609,6 +614,8 @@ internal fun Message.conversationKey(): String = opponent?.takeIf { it.isNotBlan
  */
 private fun LazyListScope.conversationList(
     messages: List<Message>,
+    order: InboxOrder,
+    onSort: (InboxSortKey) -> Unit,
     fresh: Set<String>,
     onOpen: (String) -> Unit,
     replyTargetId: String?,
@@ -634,9 +641,10 @@ private fun LazyListScope.conversationList(
     val newestKey = conversations.keys.first()
     val countTier = inboxRankTiers(conversations.values.map { it.size })
     item(key = "conversation-header", contentType = "conversation-header") {
-        ConversationListHeader()
+        ConversationListHeader(order, onSort)
     }
-    conversations.entries.forEachIndexed { index, (key, conversation) ->
+    // Korostus ([newestKey]) seuraa yhä uusinta keskustelua, vaikka lista olisi muussa järjestyksessä.
+    sortConversations(conversations, order).forEachIndexed { index, (key, conversation) ->
         item(key = "conversation-$key", contentType = "conversation") {
             val isFresh = key in fresh
             // Vastattava on keskustelun uusin saapunut viesti jolla on lomake.
@@ -786,37 +794,47 @@ private fun ConversationRow(
  * kulkee kumpaankin suuntaan, ja määräsarake sai otsikon `Count` (Tommin valinta).
  */
 @Composable
-private fun ConversationListHeader() {
+private fun ConversationListHeader(order: InboxOrder, onSort: (InboxSortKey) -> Unit) {
     Row(
-        modifier = Modifier.inboxColumn().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+        modifier = Modifier.inboxColumn().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 0.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = stringResource(R.string.messages_list_header_from),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = stringResource(R.string.messages_list_header_count),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            modifier = Modifier.width(LIST_COUNT_WIDTH),
-        )
-        Text(
-            text = stringResource(R.string.messages_list_header_when),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            modifier = Modifier.width(LIST_DATE_WIDTH),
-        )
+        SortHeader(R.string.messages_list_header_from, InboxSortKey.NAME, order, onSort, Modifier.weight(1f))
+        SortHeader(R.string.messages_list_header_count, InboxSortKey.COUNT, order, onSort, Modifier.width(LIST_COUNT_WIDTH))
+        SortHeader(R.string.messages_list_header_when, InboxSortKey.LAST, order, onSort, Modifier.width(LIST_DATE_WIDTH))
     }
 }
 
-/** Pelaajarivin viestimäärän sarake, otsikon `Count` levyinen (28 dp 27.9.2026 asti). */
-private val LIST_COUNT_WIDTH = 40.dp
+/**
+ * Sarakeotsikko lajittelunappina (Tommin valinta 4.12.2026, *"sarakeotsikoista"*). Valittu
+ * otsikko korostusvärillä ja nuolella kuten turnauslistan Sort by, muut entisellään.
+ */
+@Composable
+private fun SortHeader(
+    label: Int,
+    key: InboxSortKey,
+    order: InboxOrder,
+    onSort: (InboxSortKey) -> Unit,
+    modifier: Modifier,
+) {
+    val active = order.key == key
+    Text(
+        text = stringResource(label) + when {
+            !active -> ""
+            order.descending -> " ↓"
+            else -> " ↑"
+        },
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        modifier = modifier.clickable { onSort(key) }.padding(vertical = 6.dp),
+    )
+}
+
+/** Pelaajarivin viestimäärän sarake, otsikon `Count ↓` levyinen (28 dp 27.9.2026 asti, 40 dp 4.12.2026 asti). */
+private val LIST_COUNT_WIDTH = 52.dp
 
 /**
  * Viestimäärän porras roolipelien esineharvinaisuuden väreinä (Tommin valinta 24.9.2026,
@@ -1397,6 +1415,18 @@ private fun ReplyField(
             minLines = 3,
             maxLines = 8,
             label = { Text(stringResource(R.string.messages_reply_label)) },
+            // Clear kentän sisällä kuten hakukentissä (Tommin tilaus 6.12.2026), näkyvissä
+            // vain kun pyyhittävää on. Pyyhkiminen on luonnoksen muokkausta eikä teko, joten
+            // vahvistusta ei kysytä: sama `draftChanged` kuin näppäimistöllä.
+            trailingIcon = if (draft.isNotEmpty() && !sending) {
+                {
+                    TextButton(onClick = { onDraftChange("") }) {
+                        Text(stringResource(R.string.messages_reply_clear))
+                    }
+                }
+            } else {
+                null
+            },
             // Laskuri kertoo pituuden muttei lupaa rajaa, koska rajaa ei enää ole. Se on silti
             // hyödyllinen: sivusto rivittää 80 merkin kohdalta, joten luku kertoo suunnilleen
             // kuinka monelle riville viesti perillä hajoaa. Lainaus lasketaan mukaan, koska

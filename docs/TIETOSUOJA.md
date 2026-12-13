@@ -1,7 +1,7 @@
 # Tietosuojaseloste
 
 **Tila: julkaistu 6.9.2026 osoitteessa <https://tommihaa.github.io/dg-android-privacy/>,
-yhteysosoite lisätty 23.9.2026.** Seloste asuu omassa julkisessa repossa `tommihaa/dg-android-privacy`
+yhteysosoite lisätty 23.9.2026, Report a problem -kohta 3.12.2026.** Seloste asuu omassa julkisessa repossa `tommihaa/dg-android-privacy`
 (yksi `index.html`, GitHub Pages `master`-branchista), koska tätä repoa ei avata sen takia
 ja portfoliorepo on henkilön pinta eikä sovelluksen (`Kaanon/LEVITYS.md` §6.1 kohta 4).
 Tämä tiedosto on selosteen lähde ja perustelu; julkinen sivu on kopio, ja muutos tehdään
@@ -87,7 +87,8 @@ What the app stores on your device
 Where your data goes
 
 - To dailygammon.com, and nowhere else. The app has no server of its own, and it
-  sends nothing to the developer.
+  sends nothing to the developer by itself. Report a problem, below, only prepares
+  an email that you send yourself.
 
 - Unencrypted. dailygammon.com does not offer HTTPS, so everything the app exchanges
   with the site travels in the clear: your sign-in, your moves and your messages,
@@ -102,6 +103,15 @@ Where your data goes
 
 - If you use the app's Export or Back up features, the app writes a file to the
   location you choose. Where that file then goes is up to you.
+
+- If you use Report a problem, the app shows a text with the app version, device
+  model, Android version, screen size and your app settings, your own description of
+  the problem and a picture of the last board you had on screen. The text does not
+  contain your username, your password or your messages. The picture shows the board
+  as you saw it, so it can show your opponent's name and the chat, and you can leave
+  it out. Email opens your email app with a message to the developer; nothing is sent
+  until you send it there. The picture is kept on the device only in the app's cache,
+  and the next board replaces it.
 
 What the app does not do
 

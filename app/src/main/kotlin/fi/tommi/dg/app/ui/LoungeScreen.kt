@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -309,9 +313,9 @@ fun LoungeScreen(
  * `LazyListScope`n laajennus eikä oma sarake, koska jakso on loungen listan sisällä
  * (21.9.2026) ja pelaajarivit vierivät samassa listassa muiden jaksojen kanssa.
  *
- * **Linkit ovat sivun omalla sanallaan eikä luokiteltuina** (*Sort By Rating*,
- * *Next 100*). Lajittelijan ja sivuttajan ero olisi luettava linkin tekstistä, eli
- * arvattava, ja sivu kertoo sen itse paremmin kuin arvaus.
+ * **Lajittelijat ovat Sort by -siruja** (Tommin tilaus 29.11.2026, [PlayerSortRow]). Ne
+ * olivat 21.9.2026 alkaen sivun omia tekstilinkkejä luokittelematta. Sivuttajat ja
+ * tunnistamattomat linkit näkyvät yhä sivun omalla sanallaan.
  */
 @OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.playersItems(
@@ -338,8 +342,14 @@ private fun LazyListScope.playersItems(
 
         is PlayerListUiState.Loaded -> {
             item { ProgressSlot(active = state.refreshing) }
-            if (state.list.links.isNotEmpty()) {
-                item { PlayerListLinks(state.list.links, onOpenLink) }
+            // Lajittelijat Sort by -siruina kuten Top Pagella (Tommin tilaus 29.11.2026), muut
+            // linkit sivun omalla sanallaan niiden alla.
+            val (sorters, others) = state.list.links.partition { playerSortLabel(it) != null }
+            if (sorters.isNotEmpty()) {
+                item { PlayerSortRow(sorters, activePlayerSort(state.path, others), onOpenLink) }
+            }
+            if (others.isNotEmpty()) {
+                item { PlayerListLinks(others, onOpenLink) }
             }
             if (state.list.players.isEmpty()) {
                 item {
@@ -368,9 +378,9 @@ private fun LazyListScope.playersItems(
             item {
                 Text(
                     text = if (search == null) {
-                        stringResource(R.string.players_note)
+                        namesStyled(R.string.players_note)
                     } else {
-                        stringResource(R.string.players_search_results, search)
+                        AnnotatedString(stringResource(R.string.players_search_results, search))
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -870,7 +880,7 @@ private fun SignupConfirmDialog(
         text = sentence + note?.let { "\n\n$it" }.orEmpty(),
         name = tournament.name,
         color = tournamentRarityColor(tournament.eventId, tournament.name, tournament.rounds),
-    )
+    ).withNames(boldNamesOf(R.string.lounge_signup_confirm_body), helpBoldStyle())
 
     ConfirmDialog(
         title = stringResource(R.string.lounge_signup_confirm_title),
@@ -1062,3 +1072,66 @@ private fun CenteredNote(text: String) {
     }
 }
 
+
+/**
+ * Pelaajalistan lajittelijat samassa muodossa kuin Top Pagen *Sort by* -rivi (Tommin tilaus
+ * 29.11.2026: *"sorttausten noudattavan samaa tyyliä"*). Lajittelu tapahtuu yhä sivustolla
+ * sivun omalla linkillä, joten suuntanuolta ja paluuta sivuston järjestykseen ei ole:
+ * sivu tarjoaa kustakin perusteesta yhden suunnan. Valittu siru luetaan haetun sivun
+ * `type`-parametrista, ja hakutuloksella mikään ei ole valittuna.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerSortRow(
+    links: List<PlayerListLink>,
+    activeType: String?,
+    onOpenLink: (PlayerListLink) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .dgReadingSurface()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.top_sort_by),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        links.forEach { link ->
+            FilterChip(
+                selected = activeType != null && playerSortType(link.path) == activeType,
+                onClick = { onOpenLink(link) },
+                label = { Text(text = playerSortLabel(link) ?: link.label, maxLines = 1) },
+            )
+        }
+    }
+}
+
+/**
+ * Lajittelijan peruste sivun omasta sanasta: `Sort By Rating` → `Rating`. Null kun linkki
+ * ei ole lajittelija. Sivu on englanniksi kuten sovelluskin, joten sana näytetään
+ * sellaisenaan eikä käännöstä tarvita.
+ */
+internal fun playerSortLabel(link: PlayerListLink): String? =
+    SORT_BY.matchEntire(link.label.trim())?.groupValues?.get(1)?.trim()?.takeIf(String::isNotEmpty)
+
+/**
+ * Valittu peruste: haetun sivun `type`, tai kun loungen oma linkki (`/bg/plist`) ei kerro
+ * sitä, sivuttajan `type`. Sivuttaja jatkaa nykyistä järjestystä (`type=rate&start=101`,
+ * `docs/KOHDE.md`), joten se on sivun oma tieto järjestyksestä eikä arvaus. Hakutuloksella
+ * ei ole kumpaakaan.
+ */
+internal fun activePlayerSort(path: String?, others: List<PlayerListLink>): String? =
+    playerSortType(path) ?: others.firstOrNull(::isPagingLink)?.path?.let(::playerSortType)
+
+/** `type`-parametri polusta (`/bg/plist?type=rate&length=100` → `rate`), tai null. */
+internal fun playerSortType(path: String?): String? =
+    path?.substringAfter('?', "")?.split('&')
+        ?.firstOrNull { it.startsWith("type=") }
+        ?.substringAfter('=')?.takeIf(String::isNotEmpty)
+
+private val SORT_BY = Regex("""(?i)sort\s+by\s+(.+)""")

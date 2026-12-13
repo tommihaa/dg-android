@@ -1,6 +1,12 @@
 package fi.tommi.dg.app.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.remember
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +31,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import fi.tommi.dg.app.PageFetcher
 import fi.tommi.dg.app.session.PlayerRatingStore
+import fi.tommi.dg.app.session.TournamentListViewStore
 import fi.tommi.dg.app.session.TournamentRoundsStore
+import fi.tommi.dg.app.session.TournamentStartStore
 import fi.tommi.dg.app.session.TournamentWaitStore
 import fi.tommi.dg.app.R
 import fi.tommi.dg.data.MatchMemory
@@ -39,6 +47,7 @@ import fi.tommi.dg.net.DgResponse
 import fi.tommi.dg.scrape.EventParser
 import fi.tommi.dg.scrape.PlayerTournamentsParser
 import fi.tommi.dg.scrape.ProfileParser
+import fi.tommi.dg.scrape.TournamentHallParser
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -179,7 +188,27 @@ class OwnTournamentsViewModel(
      * hakemilta turnaussivuilta.
      */
     private val roundsStore: TournamentRoundsStore = TournamentRoundsStore.NONE,
+    /** Listan järjestys ja `active games` -suodatin (29.11.2026), ks. [TournamentListViewStore]. */
+    private val viewStore: TournamentListViewStore = TournamentListViewStore.NONE,
+    /** Alkamisajat Tournament Hallista (2.12.2026), ks. [TournamentStartStore] ja [fillStarts]. */
+    private val startStore: TournamentStartStore = TournamentStartStore.NONE,
 ) : ViewModel() {
+
+    private val _listView = MutableStateFlow(viewStore.get())
+
+    /** Listan järjestys ja suodatin, ks. [TournamentListView]. */
+    val listView: StateFlow<TournamentListView> = _listView.asStateFlow()
+
+    /** Sort by -sirun napautus: sama kolmen napautuksen kierto kuin otteluluettelossa. */
+    fun sortBy(key: TournamentSortKey) = updateView(_listView.value.tapped(key))
+
+    /** Yläriven `active games` -napautus: vain käynnissä olevat, ja uudelleen kaikki. */
+    fun toggleActiveOnly() = updateView(_listView.value.toggledActive())
+
+    private fun updateView(next: TournamentListView) {
+        _listView.value = next
+        viewStore.save(next)
+    }
 
     private val _waits = MutableStateFlow(waitStore.all())
 
@@ -429,8 +458,40 @@ class OwnTournamentsViewModel(
             // tyhjennä sitä, koska edellinen lista on yhä se tuorein mikä on nähty.
             if (loaded is OwnTournamentsUiState.Loaded) {
                 countSink?.value = OwnTournamentCount(path, loaded.page.rows.size)
+                viewModelScope.launch { fillStarts(loaded.page) }
             }
             return loaded
+        }
+    }
+
+    /**
+     * Puuttuvat alkamisajat Tournament Hallista (Tommin valinta 2.12.2026, *"Muisti ja haku
+     * puutteesta"*). Halli on ainoa sivu jolla alkamisaika on, ja se on koko sivuston lista
+     * (noin 290 kt), joten sitä ei haeta listan mukana vaan vain kun jonkin oman turnauksen
+     * aika puuttuu. Haku ei kuluta jonoa.
+     *
+     * Hallista puuttuva turnaus ei ole vielä alkanut. Se ei käynnistä uutta hakua
+     * [RECHECK_MILLIS]in sisällä, muuten kuukausiturnaus, johon ilmoittaudutaan viikkoja
+     * etukäteen, hakisi hallin joka avauksella ja Refreshillä. Uusi puuttuva turnaus hakee heti.
+     * Epäonnistunut haku ei kirjaa mitään, joten seuraava lataus yrittää uudelleen.
+     */
+    private suspend fun fillStarts(page: PlayerTournaments) {
+        // Varastoton malli (testit ja esikatselut) ei muistaisi tulosta, joten se ei hae.
+        if (startStore === TournamentStartStore.NONE) return
+        val missing = page.rows.mapNotNull { it.eventId }.filter { startStore.start(it) == null }.toSet()
+        if (missing.isEmpty()) return
+        val checkedAt = startStore.checkedAt()
+        if (checkedAt != null && now() - checkedAt < RECHECK_MILLIS && startStore.absent().containsAll(missing)) return
+        val response = withContext(io) { pages.fetch(HALL_PATH) }
+        if (response !is DgResponse.Ok) return
+        val hall = withContext(io) { TournamentHallParser.parse(response.html) } ?: return
+        val starts = hall.active.mapNotNull { row ->
+            val id = row.eventId ?: return@mapNotNull null
+            row.dateText?.let { id to it }
+        }.toMap()
+        withContext(io) {
+            startStore.recordAll(starts)
+            startStore.markChecked(missing - starts.keys, now())
         }
     }
 
@@ -443,6 +504,8 @@ class OwnTournamentsViewModel(
         private val ratings: PlayerRatingStore = PlayerRatingStore.NONE,
         private val waitStore: TournamentWaitStore = TournamentWaitStore.NONE,
         private val roundsStore: TournamentRoundsStore = TournamentRoundsStore.NONE,
+        private val viewStore: TournamentListViewStore = TournamentListViewStore.NONE,
+        private val startStore: TournamentStartStore = TournamentStartStore.NONE,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -455,7 +518,21 @@ class OwnTournamentsViewModel(
                 ratings = ratings,
                 waitStore = waitStore,
                 roundsStore = roundsStore,
+                viewStore = viewStore,
+                startStore = startStore,
             ) as T
+    }
+
+    private companion object {
+        /**
+         * Tournament Hallin polku. Omien turnausten sivulla ei ole linkkiä halliin, joten
+         * polku on kirjoitettu tähän; se on sama `/bg/thall` jonka loungen linkki antaa
+         * jokaisella kaapatulla sivulla (21 osumaa raakasivuilla 2.12.2026).
+         */
+        const val HALL_PATH = "/bg/thall"
+
+        /** Alkamattoman turnauksen uusintatarkistuksen väli. */
+        const val RECHECK_MILLIS = 12L * 60 * 60 * 1000
     }
 }
 
@@ -484,6 +561,9 @@ fun OwnTournamentsSection(
     waits: Map<String, Int> = emptyMap(),
     ratingsRevision: Int = 0,
     extrasRunning: Boolean = false,
+    view: TournamentListView = TournamentListView(),
+    onSort: (TournamentSortKey) -> Unit = {},
+    onToggleActiveOnly: () -> Unit = {},
 ) {
     when (state) {
         OwnTournamentsUiState.NoPath ->
@@ -518,6 +598,9 @@ fun OwnTournamentsSection(
                 opponentsRefresh = opponentsRefresh,
                 waits = waits,
                 ratingsRevision = ratingsRevision,
+                view = view,
+                onSort = onSort,
+                onToggleActiveOnly = onToggleActiveOnly,
             )
         }
     }
@@ -609,7 +692,31 @@ private fun OwnTournamentsList(
     opponentsRefresh: OpponentsRefreshState,
     waits: Map<String, Int>,
     ratingsRevision: Int,
+    view: TournamentListView,
+    onSort: (TournamentSortKey) -> Unit,
+    onToggleActiveOnly: () -> Unit,
 ) {
+    // Kierrosmäärä riviltä samoista lähteistä kuin nimen väri: luettelo, ottelumuisti ja
+    // nähtyjen kierrosmäärien varasto. Rarity-sirua ei ole kun värit on kytketty pois,
+    // eikä listaa silloin lajitella näkymättömän portaan mukaan.
+    val rarityOn = LocalRarityOn.current
+    val roundsStore = LocalTournamentRounds.current
+    fun rowRounds(row: PlayerTournamentRow): Int? = row.activeMatchId
+        ?.let { listed?.get(it)?.round ?: remembered[it]?.round }
+        .let(::roundsFromText)
+    val effective = if (!rarityOn && view.key == TournamentSortKey.RARITY) view.copy(key = null) else view
+    // Alkamisajat luetaan koostossa eikä rememberin sisällä, jotta hallihaun kirjaus
+    // vaihtaa avaimen ja Age järjestää uudelleen (2.12.2026).
+    val startStore = LocalTournamentStarts.current
+    val starts = page.rows.mapNotNull { row -> row.eventId?.let { id -> startStore.start(id)?.let { id to it } } }.toMap()
+    val rows = remember(page, effective, listed, remembered, ratingsRevision, starts) {
+        page.rows.arranged(
+            view = effective,
+            tier = { row -> tournamentTier(rowRounds(row) ?: row.eventId?.let(roundsStore::rounds), row.name) },
+            start = { row -> row.eventId?.let(starts::get) },
+        )
+    }
+    val activeCount = page.rows.count { it.hasActiveGame }
     // Lukupinta kuten otteluluettelossa (`DgLazyColumn`): ilman sitä rivit piirtyivät
     // suoraan yötaustan päälle, ja tumman teeman motiiviviiva (esim. `#FFF0B0`) antoi
     // leipätekstille 1,4–1,8:1 ja vaalean oikea tahko 3,4:1. Mitattu 13.9.2026 pelisession
@@ -636,8 +743,33 @@ private fun OwnTournamentsList(
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
             )
+        }
+        if (page.rows.isNotEmpty()) {
+            // Viiva rivin ylä- ja alapuolelle kuten Your turnin `MatchList`issa (Tommin tilaus
+            // 30.11.2026: *"osioita erottavat väliviivat selkeyttävät näkymää"*).
+            item {
+                Column {
+                    HorizontalDivider()
+                    TournamentSortRow(
+                        view = effective,
+                        rarityOn = rarityOn,
+                        onSort = onSort,
+                        activeCount = activeCount,
+                        onToggleActiveOnly = onToggleActiveOnly,
+                    )
+                    HorizontalDivider()
+                }
+            }
+        }
+        if (page.rows.isNotEmpty() && rows.isEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.own_tournaments_none_active),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
         }
         if (page.rows.isEmpty()) {
             item {
@@ -647,7 +779,7 @@ private fun OwnTournamentsList(
                 )
             }
         }
-        items(page.rows, contentType = { DgStripedRow }) { row ->
+        items(rows, contentType = { DgStripedRow }) { row ->
             val line = activeGameLine(row, listed, remembered, ratingsRevision)
             // Linkittömän rivin odotus Refreshin hakemalta turnaussivulta (25.9.2026).
             val wait = row.eventId?.let(waits::get)?.takeIf { row.activeMatchPath == null }
@@ -668,9 +800,7 @@ private fun OwnTournamentsList(
                     pluralStringResource(R.plurals.own_tournaments_waiting_matches, it, it)
                 },
                 // Kierrosmäärä nimen väriin luettelosta tai ottelumuistista (2.10.2026).
-                rounds = row.activeMatchId
-                    ?.let { listed?.get(it)?.round ?: remembered[it]?.round }
-                    .let(::roundsFromText),
+                rounds = rowRounds(row),
             )
             HorizontalDivider()
         }
@@ -698,5 +828,94 @@ private fun OwnTournamentsList(
                 }
             }
         }
+    }
+}
+
+/**
+ * `5 active games` on samalla suodatin (Tommin valinta 29.11.2026): napautus näyttää vain
+ * ne rivit, ja uusi napautus taas kaikki. Siru eikä pelkkä teksti, koska teksti ei näytä
+ * napautettavalta. Nolla sanotaan auki, ja nollalla siru on käytössä vain päältä pois.
+ * Segmentin luku `Tournaments (n)` pysyy kaikkien turnausten määränä.
+ *
+ * Paikka on Sort by -rivin lopussa 30.11.2026 alkaen (Tommin tilaus: *"ei ole hyvässä
+ * paikassa"*). Ennen sitä siru oli omalla rivillään iän yläpuolella.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ActiveGamesChip(count: Int, selected: Boolean, onToggle: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onToggle,
+        enabled = count > 0 || selected,
+        label = {
+            Text(
+                text = if (count == 0) {
+                    stringResource(R.string.own_tournaments_no_active_games)
+                } else {
+                    pluralStringResource(R.plurals.own_tournaments_active_games, count, count)
+                },
+                maxLines = 1,
+            )
+        },
+    )
+}
+
+/**
+ * Sort by -rivi turnauslistalle, sama muoto kuin otteluluettelon vastine (`TopScreen`):
+ * suunta on nuoli nimen perässä, ja kolmas napautus palauttaa sivuston järjestyksen.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TournamentSortRow(
+    view: TournamentListView,
+    rarityOn: Boolean,
+    onSort: (TournamentSortKey) -> Unit,
+    activeCount: Int,
+    onToggleActiveOnly: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            // Sama ilma kuin `MatchSortRow`illa, jotta viivojen väli on molemmissa sama (30.11.2026).
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.top_sort_by),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TournamentSortKey.entries
+            .filter { rarityOn || it != TournamentSortKey.RARITY }
+            .forEach { key ->
+                val active = view.key == key
+                FilterChip(
+                    selected = active,
+                    onClick = { onSort(key) },
+                    label = {
+                        Text(
+                            text = stringResource(
+                                when (key) {
+                                    TournamentSortKey.RARITY -> R.string.own_tournaments_sort_rarity
+                                    TournamentSortKey.AGE -> R.string.own_tournaments_sort_age
+                                    TournamentSortKey.NAME -> R.string.own_tournaments_sort_name
+                                },
+                            ) + when {
+                                !active -> ""
+                                view.descending -> " ↓"
+                                else -> " ↑"
+                            },
+                            maxLines = 1,
+                        )
+                    },
+                )
+            }
+        ActiveGamesChip(
+            count = activeCount,
+            selected = view.activeOnly,
+            onToggle = onToggleActiveOnly,
+        )
     }
 }

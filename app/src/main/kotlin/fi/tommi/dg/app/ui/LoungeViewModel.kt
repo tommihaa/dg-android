@@ -166,7 +166,15 @@ sealed interface PlayerListUiState {
 
     data object Loading : PlayerListUiState
 
-    data class Loaded(val list: PlayerList, val refreshing: Boolean = false) : PlayerListUiState
+    /**
+     * [path] on haetun sivun polku, josta Sort by -rivi lukee valitun perusteen
+     * ([playerSortType]). Null hakutuloksella, koska haku lähetetään lomakkeena.
+     */
+    data class Loaded(
+        val list: PlayerList,
+        val refreshing: Boolean = false,
+        val path: String? = null,
+    ) : PlayerListUiState
 
     /** 200 OK, mutta sivu ei ole pelaajalista. */
     data object NotAPlayerList : PlayerListUiState
@@ -199,6 +207,12 @@ class LoungeViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Pelaajalistan ratingit kirjataan tänne laudan korttia varten, ks. [PlayerRatingStore]. */
     private val ratings: PlayerRatingStore = PlayerRatingStore.NONE,
+    /**
+     * Hallin alkamisajat kirjataan turnausrivien kuukautta varten (2.12.2026), koska sivu
+     * on jo haettu. Ks. [fi.tommi.dg.app.session.TournamentStartStore].
+     */
+    private val starts: fi.tommi.dg.app.session.TournamentStartStore =
+        fi.tommi.dg.app.session.TournamentStartStore.NONE,
 ) : ViewModel() {
 
     private class MemoryFolds : LoungeFoldStore {
@@ -384,6 +398,14 @@ class LoungeViewModel(
             if (result is HallUiState.Loaded) {
                 _hallCount.value = result.hall.active.size
                 foldStore.saveHallCount(result.hall.active.size)
+                withContext(io) {
+                    starts.recordAll(
+                        result.hall.active.mapNotNull { row ->
+                            val id = row.eventId ?: return@mapNotNull null
+                            row.dateText?.let { id to it }
+                        }.toMap(),
+                    )
+                }
             }
         }
     }
@@ -444,7 +466,7 @@ class LoungeViewModel(
     }
 
     /** Pelaajalistan vastaus tilaksi, sama luku haulle ja sivun omalle listalle. */
-    private fun readPlayerList(response: DgResponse): PlayerListUiState = when (response) {
+    private fun readPlayerList(response: DgResponse, path: String? = null): PlayerListUiState = when (response) {
         is DgResponse.Ok ->
             // Loungen ja pelaajalistan erottaa tunnistin, ja jäsennin ajaa sen itse
             // (`DgPages`).
@@ -460,7 +482,7 @@ class LoungeViewModel(
                         }.toMap(),
                     )
                 }
-                ?.let { PlayerListUiState.Loaded(it) }
+                ?.let { PlayerListUiState.Loaded(it, path = path) }
                 ?: PlayerListUiState.NotAPlayerList
         is DgResponse.Offline -> PlayerListUiState.Failed(Failure.Offline)
         is DgResponse.ServerError -> PlayerListUiState.Failed(Failure.Server(response.code))
@@ -496,7 +518,7 @@ class LoungeViewModel(
             else -> PlayerListUiState.Loading
         }
         viewModelScope.launch {
-            _players.value = withContext(io) { readPlayerList(pages.fetch(path)) }
+            _players.value = withContext(io) { readPlayerList(pages.fetch(path), path) }
         }
     }
 
@@ -667,9 +689,11 @@ class LoungeViewModel(
         private val loungePathUpstream: Flow<String?>,
         private val foldStore: LoungeFoldStore,
         private val ratings: PlayerRatingStore = PlayerRatingStore.NONE,
+        private val starts: fi.tommi.dg.app.session.TournamentStartStore =
+            fi.tommi.dg.app.session.TournamentStartStore.NONE,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            LoungeViewModel(pages, forms, loungePathUpstream, foldStore, ratings = ratings) as T
+            LoungeViewModel(pages, forms, loungePathUpstream, foldStore, ratings = ratings, starts = starts) as T
     }
 }

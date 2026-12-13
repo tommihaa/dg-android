@@ -133,6 +133,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import fi.tommi.dg.domain.MatchId
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.drawToBitmap
+import fi.tommi.dg.net.DgClient
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -141,6 +145,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import fi.tommi.dg.app.BoardSnapshot
+import fi.tommi.dg.app.LastBoardLayout
+import fi.tommi.dg.app.ProblemReport
 import fi.tommi.dg.app.R
 import fi.tommi.dg.app.session.BoardStyle
 import fi.tommi.dg.app.session.BusyStyle
@@ -169,8 +176,12 @@ import fi.tommi.dg.domain.Reminder
 import fi.tommi.dg.domain.gameKey
 import fi.tommi.dg.domain.Point
 import fi.tommi.dg.domain.reconcilePips
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+import androidx.compose.runtime.SideEffect
 
 /**
  * Lauta, ja 10.8.2026 alkaen myös pelaaminen.
@@ -298,6 +309,12 @@ fun BoardScreen(
     swapDiceShown: Boolean = true,
     /** Sivun `Skip Game` laudalla (Tommin päätös 12.11.2026), ks. `BoardExtrasStore`. */
     skipGameShown: Boolean = true,
+    /** Sivun `Roll Dice`, `Double` ja `Submit Move` laudalla (3.12.2026), ks. [hiddenSubmits]. */
+    rollDiceShown: Boolean = true,
+    doubleShown: Boolean = true,
+    submitMoveShown: Boolean = true,
+    /** Ahtaan näytön ilmoitus ja *Tap to play* laudalta (4.12.2026), ks. [TapToPlayUi]. */
+    tapToPlay: TapToPlayUi = TapToPlayUi(),
     /** Siirtonuolet kootusta siirrosta (Tommi 29.9.2026, `MoveArrowsStore`). Oletus pois. */
     moveArrows: Boolean = false,
     /** Painetun pisteen numero laudan reunassa (Tommi 4.10.2026, `PointPressStore`). Oletus pois. */
@@ -328,14 +345,18 @@ fun BoardScreen(
     // Kolahdus puuhun: uusi lauta verrataan edelliseen saman ruudun aikana, ja kuution napit
     // soivat painettaessa. Pois päältä soitinta ei ole, joten mitään ei ladata eikä soi.
     val woodPlayer = rememberWoodSounds(woodSound)
-    val playSound: (WoodSound) -> Unit = { if (it !in mutedSounds) woodPlayer?.play(it) }
+    // Noppa ja nappula soivat laudan äänellä (10.12.2026, [boardSoundRes]).
+    val playSound: (WoodSound) -> Unit = { if (it !in mutedSounds) woodPlayer?.play(it, board = style) }
     val loadedBoard = (state as? BoardUiState.Loaded)?.board
     val loadedSteps = (state as? BoardUiState.Loaded)?.composition?.steps?.size ?: 0
     var heardBoard by remember { mutableStateOf<BoardState?>(null) }
     var heardSteps by remember { mutableStateOf(0) }
     LaunchedEffect(loadedBoard, loadedSteps) {
         if (loadedBoard != null) {
-            woodSoundFor(heardBoard, loadedBoard, heardSteps, loadedSteps)?.let(playSound)
+            // Ottelun numero mukaan, koska satunnainen ottelun ääni on ottelun oma (10.12.2026).
+            woodSoundFor(heardBoard, loadedBoard, heardSteps, loadedSteps)?.let {
+                if (it !in mutedSounds) woodPlayer?.play(it, loadedBoard.matchId.value, style)
+            }
             heardBoard = loadedBoard
             heardSteps = loadedSteps
         }
@@ -464,6 +485,10 @@ fun BoardScreen(
                                 boardExtras = boardExtras,
                                 swapDiceShown = swapDiceShown,
                                 skipGameShown = skipGameShown,
+                                rollDiceShown = rollDiceShown,
+                                doubleShown = doubleShown,
+                                submitMoveShown = submitMoveShown,
+                                tapToPlay = tapToPlay,
                                 moveArrows = moveArrows,
                                 pointPress = pointPress,
                                 onPointMiss = { playSound(WoodSound.MISS) },
@@ -1154,6 +1179,16 @@ private fun ChatCard(
                         minLines = 2,
                         maxLines = 6,
                         label = { Text(stringResource(R.string.board_chat_label)) },
+                        // Clear kuten viestiruudun vastauskentässä (Tommin tilaus 6.12.2026).
+                        trailingIcon = if (draft.isNotEmpty()) {
+                            {
+                                TextButton(onClick = { draft = "" }) {
+                                    Text(stringResource(R.string.messages_reply_clear))
+                                }
+                            }
+                        } else {
+                            null
+                        },
                     )
 
                     // Sama rivi kuin viestiruudussa ja sama lista (3.9.2026). Nappi täyttää
@@ -1182,7 +1217,7 @@ private fun ChatCard(
 
                     SelectionContainer {
                         Text(
-                            text = stringResource(R.string.board_chat_send_explain),
+                            text = namesStyled(R.string.board_chat_send_explain),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1283,6 +1318,11 @@ private fun LoadedBoard(
     swapDiceShown: Boolean,
     /** Ks. `BoardExtrasStore`: sivun `Skip Game` -nappi. */
     skipGameShown: Boolean,
+    /** Ks. [hiddenSubmits]: sivun `Roll Dice`, `Double` ja `Submit Move`. */
+    rollDiceShown: Boolean,
+    doubleShown: Boolean,
+    submitMoveShown: Boolean,
+    tapToPlay: TapToPlayUi,
     /** Piirretäänkö kootun siirron nuolet, ks. [MoveArrowLayer]. */
     moveArrows: Boolean,
     /** Syttyykö painetun pisteen numero, ks. [PointPress]. */
@@ -1606,6 +1646,11 @@ private fun LoadedBoard(
             // **Pelaajien nimet, pisteet ja pipit tarvitsevat silti kodin ilman
             // paneelia**, ja se on ainoa syy joka jäi jäljelle sarakkeen leveysehdolle.
             val showTrayFacts = !fits && DgBoard.trayWidth(frameWidth) >= DgBoard.TRAY_TEXT_MIN
+            // **Pelkät kortit laudan vieressä kun paneeli ei mahdu** (Tommin valinta 3.12.2026,
+            // `docs/UI.md` › Pelaajakortit laudan sivumarginaalissa). Ylijäävä leveys on sama
+            // `panelWidth` kuin paneelilla, joten lauta ei kapene. Pystyssä kortit ovat jo
+            // laudan ylä- ja alapuolella.
+            val marginCards = !fits && !panelBelow && panelWidth >= DgBoard.MARGIN_CARDS_MIN
 
             // Muistutusnapit koottuna kerran, koska niillä on kaksi mahdollista kotia ja
             // vain toinen on kerrallaan käytössä (27.8.2026, `docs/UI.md`). Ne ovat
@@ -1625,6 +1670,34 @@ private fun LoadedBoard(
                 panelBelowHeight < DgBoard.PORTRAIT_PANEL_COMPACT_BELOW
             } else {
                 maxHeight < DgBoard.PANEL_COMPACT_BELOW
+            }
+            // Ongelmaraporttia varten (3.12.2026, `ProblemReport`): tavallinen kenttä eikä tila,
+            // joten kirjoitus ei koosta mitään uudelleen.
+            SideEffect {
+                LastBoardLayout.value = ProblemReport.BoardLayout(
+                    boxWidthDp = maxWidth.value.roundToInt(),
+                    boxHeightDp = maxHeight.value.roundToInt(),
+                    boardWidthDp = frameWidth.value.roundToInt(),
+                    sideRoomDp = spare.value.roundToInt(),
+                    portraitWindow = portraitWindow,
+                    writing = writing,
+                    panelBelow = panelBelow,
+                    fits = fits,
+                    marginCards = marginCards,
+                    compactPanel = compactPanel,
+                    trayFacts = showTrayFacts,
+                )
+            }
+            // Laudan kuva ongelmaraporttia varten (Tommin valinta 3.12.2026 illalla,
+            // [BoardSnapshot]). Otetaan kun sivun lauta on ollut ruudulla hetken, jotta kääntö
+            // ja ensimmäiset piirrot ovat ohi. Avain on sivun lauta, joten oma kokoaminen ei
+            // ota uutta kuvaa joka napautuksella. Piirto pääsäikeessä, tallennus taustalla.
+            val snapshotView = LocalView.current
+            val snapshotContext = LocalContext.current.applicationContext
+            LaunchedEffect(state.board, portraitWindow) {
+                delay(BOARD_SNAPSHOT_DELAY_MS)
+                val bitmap = runCatching { snapshotView.drawToBitmap() }.getOrNull() ?: return@LaunchedEffect
+                withContext(Dispatchers.IO) { BoardSnapshot.save(snapshotContext, bitmap) }
             }
             // Sama ehto kuin lohkon sisällä: `Chat` (`Message` 21.9.2026 asti), `Skip Game`
             // tai muistutukset.
@@ -1846,6 +1919,21 @@ private fun LoadedBoard(
             // seuraa sitä eikä keksi omaansa (SUBSTANSSI.md kohta 102).
             // Rastit ruuduittain (25.9.2026): sivun oma ruutu ja asetuksesta piirretty
             // `Verify Decline` ovat eri kysymyksiä, eikä toisen rasti saa vahvistaa toista.
+            // **Napit joilla on korvaava napautus** (Tommin valinnat 3.12.2026, `docs/UI.md` › *Vähimmät
+            // napit: esiasetus*). Lomake jää ehjäksi toisin kuin [boardShown]issa: kuutio,
+            // nopat ja vahvistusruutu lukevat tekonsa lomakkeesta, joten vain napin piirto jätetään pois
+            // ([LocalHiddenSubmits]). Nappi piiloutuu vain kun sen napautus on tällä laudalla olemassa.
+            val hidden = hiddenSubmits(
+                submits = board.form?.submits,
+                rollDiceShown = rollDiceShown,
+                doubleShown = doubleShown,
+                submitMoveShown = submitMoveShown,
+                rollTap = diceRollTapFor(board.form?.submits, diceRollTap),
+                opponentDiceShown = board.dice.any { it.owner == roles.opponentColor },
+                cubeShown = board.cube != null,
+                submitTap = diceTapFor(state.composition, diceSubmitTap, swapEnabled = false) == DiceTap.SUBMIT,
+            )
+
             var verified by remember(board.form?.action) { mutableStateOf(emptySet<String>()) }
             var asked by remember(board.form?.action) { mutableStateOf<String?>(null) }
             var verifyHint by remember(board.form?.action) { mutableStateOf<String?>(null) }
@@ -1868,7 +1956,13 @@ private fun LoadedBoard(
                     )
                 ) {
                     CubeAction.SEND -> onPress(label, isVerified)
-                    CubeAction.NEEDS_VERIFY -> verifyHint = label
+                    // Piilotetun `Double`n ruutu on dialogissa (3.12.2026), koska laudalla sitä
+                    // ei ole: huomautus pyytäisi rastia jota pelaaja ei näe.
+                    CubeAction.NEEDS_VERIFY -> if (fromCube && cubeVerifyInDialog(label, hidden)) {
+                        asked = label
+                    } else {
+                        verifyHint = label
+                    }
                     CubeAction.ASK -> asked = label
                 }
             }
@@ -1899,7 +1993,6 @@ private fun LoadedBoard(
                 } else {
                     null
                 }
-
             // **Sivun tilarivit keskikaistalle kun siellä on vapaa puolisko** (tilanneteksti
             // 8.9.2026; peruutus, vahdit ja toistojono Tommin päätös 14.9.2026: *"haluaisin
             // yhtenäistää niitä keskelle lautaa jos tilaa on"*). Rivit ovat ne jotka kertovat
@@ -1950,6 +2043,7 @@ private fun LoadedBoard(
             val verifyHintText = verifyHint?.let { label ->
                 stringResource(R.string.board_verify_first, verifyBox.boxFor(label) ?: label)
             }
+            CompositionLocalProvider(LocalHiddenSubmits provides hidden) {
             Box(modifier = Modifier.fillMaxSize()) {
             // Pystyssä pelatessa lauta ylhäällä ja paneeli sen alla ([panelBelow]); muuten
             // rivi kuten ennen. Sama sisältö kummassakin, vain pääakseli vaihtuu.
@@ -2049,10 +2143,39 @@ private fun LoadedBoard(
                 }
             }
             if (!peekAllowed && peek) peek = false
+            // Kortit ääripäissä: vastustaja ylhäällä ja oma alhaalla, sama jako kuin laudalla.
+            // Kuutiota ei tuoda korttiin, koska ilman paneelia se on lokerosarakkeessa.
+            val marginCardColumn: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier.width(panelWidth).fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    val players = state.board.players
+                    listOf(0 to roles.opponentPaint(), 1 to roles.selfPaint()).forEach { (i, paint) ->
+                        val other = players.getOrNull(1 - i)
+                        players.getOrNull(i)?.let {
+                            PlayerPanelView(
+                                it,
+                                awayOf(it),
+                                paint,
+                                other = other,
+                                otherAway = other?.let { p -> awayOf(p) },
+                                matchLength = state.board.matchLength,
+                                onOpen = it.player.profilePath?.let { path -> { onOpenPage(path) } },
+                                fitName = true,
+                            )
+                        }
+                    }
+                }
+            }
             Box(modifier = Modifier.fillMaxSize()) {
             arrange {
                 if (fits && !panelOnRight && !panelBelow) {
                     panel()
+                    Spacer(modifier = Modifier.width(SIDE_PANEL_GAP))
+                }
+                if (marginCards && !panelOnRight) {
+                    marginCardColumn()
                     Spacer(modifier = Modifier.width(SIDE_PANEL_GAP))
                 }
                 // **Pystyssä kortit laudan ympärille** (Tommin ehdotus 23.9.2026: *"mitä jos
@@ -2178,6 +2301,10 @@ private fun LoadedBoard(
                 if (fits && panelOnRight && !panelBelow) {
                     Spacer(modifier = Modifier.width(SIDE_PANEL_GAP))
                     panel()
+                }
+                if (marginCards && panelOnRight) {
+                    Spacer(modifier = Modifier.width(SIDE_PANEL_GAP))
+                    marginCardColumn()
                 }
                 if (panelBelow) {
                     Spacer(modifier = Modifier.height(SIDE_PANEL_GAP))
@@ -2314,12 +2441,21 @@ private fun LoadedBoard(
                     }
                 }
             }
+            // Ahtaan näytön ilmoitus samaan ehtoon kuin Players-paneelin kurkistus (4.12.2026).
+            TapToPlayNotice(
+                ui = tapToPlay,
+                narrow = peekAllowed && !writing,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
             }
 
                 asked?.let { label ->
                     CubeDialog(
                         label = label,
                         rolledBack = board.rolledBack,
+                        verifyBox = verifyBox.boxFor(label)?.takeIf { cubeVerifyInDialog(label, hidden) },
+                        verified = verifyBox.isChecked(label),
+                        onVerifiedChange = { checked -> verifyBox.boxFor(label)?.let { verifyBox.onChange(it, checked) } },
                         onConfirm = {
                             asked = null
                             // Rasti on jo tehty kun tänne päästään (tai sivu ei pyydä sitä),
@@ -2339,6 +2475,7 @@ private fun LoadedBoard(
                         VerifyHintRow(text = verifyHintText, onDismiss = { verifyHint = null })
                     }
                 }
+            }
             }
         }
 
@@ -3463,6 +3600,8 @@ private fun BusyShape(modifier: Modifier, style: BusyStyle, arc: ArcLook, track:
     BusyStyle.HOURGLASS -> BusyHourglass(modifier, arc, track)
     BusyStyle.LAUREL_GROW -> BusyLaurel(modifier, grow = true)
     BusyStyle.LAUREL_SHIMMER -> BusyLaurel(modifier, grow = false)
+    BusyStyle.HEART_TRACE -> BusyHeartTrace(modifier, line = arc.wedge, tip = lerp(arc.wedge, Color.White, 0.6f))
+    BusyStyle.HEART_SNAKE -> BusyHeartSnake(modifier, arc.wedge, arc.wedgeOdd, Palette.Outline, Palette.CubeSoft)
     BusyStyle.RANDOM -> error("RANDOM ratkaistaan BusyIndicatorissa")
 }
 
@@ -3990,10 +4129,69 @@ private fun actionItems(
     busy: Boolean = false,
     /** Kaaren värit tältä laudalta, ks. [BusyArc]. */
     arc: ArcLook = ArcLook.X22,
+): List<ActionItem> = buildActionItems(
+    board, form?.let { shownForm(it, LocalHiddenSubmits.current) }, buttonModifier, verifyRowModifier,
+    frameVerify, compactFrame, verifyBeside, onFollow, onPress,
+    verify.takeUnless { DOUBLE_SUBMIT in LocalHiddenSubmits.current && form?.verify != null }
+        ?: VerifyBox(verify.boxes.filter { it == DECLINE_SUBMIT }, verify.checked, verify.onChange),
+    showSkip, busy, arc,
+)
+
+/** [actionItems] piilotettujen nappien jälkeen ([LocalHiddenSubmits]). */
+@Composable
+private fun buildActionItems(
+    board: BoardState,
+    form: BoardForm?,
+    buttonModifier: Modifier,
+    verifyRowModifier: Modifier,
+    frameVerify: Boolean,
+    compactFrame: Boolean,
+    verifyBeside: Boolean,
+    onFollow: (String) -> Unit,
+    onPress: (String, Boolean) -> Unit,
+    verify: VerifyBox,
+    showSkip: Boolean,
+    busy: Boolean,
+    arc: ArcLook,
 ): List<ActionItem> = buildList {
     if (busy) {
         add(ActionItem.Content { BusyIndicator(buttonModifier, arc) })
         return@buildList
+    }
+    // Vastustajan vuoro sanotaan ääneen, koska ilman sitä nappiton lauta näyttää omalta
+    // vuorolta joka on jumissa (Tommi 18.11.2026). Ks. [BoardState.opponentsTurn].
+    // Alla linkki samaan otteluun sivustolla (Tommin valinta samana iltana: *"jos peli
+    // jumittuu, niin neuvotaan käymään dailygammon-saitilla"*). Osoite on sivuston oma
+    // `Active Game` -muoto `/bg/game/<id>/`, koska selain ei tunne sovelluksen tilatunnistetta.
+    if (board.opponentsTurn) {
+        add(
+            ActionItem.Content {
+                val name = board.players.firstOrNull()?.player?.name?.takeIf { it.isNotBlank() }
+                val uriHandler = LocalUriHandler.current
+                val url = DgClient.DEFAULT_BASE_URL + "bg/game/${board.matchId.value}/"
+                Column(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = if (name != null) {
+                            stringResource(R.string.board_opponents_turn, name)
+                        } else {
+                            stringResource(R.string.board_opponents_turn_unnamed)
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = LocalPanelLook.current.secondary,
+                    )
+                    Text(
+                        text = stringResource(R.string.board_opponents_turn_site),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = LocalPanelLook.current.secondary,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier.clickable { uriHandler.openUri(url) },
+                    )
+                }
+            },
+        )
     }
     val submits = form?.submits.orEmpty()
     // **Kuutioteko on yksi kehystetty kokonaisuus pinossa** (Tommin valinta 15.9.2026 yöllä
@@ -4715,6 +4913,12 @@ private fun PlayerPanelView(
     other: PlayerPanel? = null,
     otherAway: Int? = null,
     matchLength: Int? = null,
+    /**
+     * Nimi pienenee mahtuakseen yhdelle riville ennen kuin se katkaistaan. Vain laudan
+     * sivumarginaalin kapeassa kortissa (3.12.2026): 85 dp:n kortissa `tommih` katkesi
+     * muotoon `tom…`, ja kaksi riviä jakoi sen kesken sanan (`tomm` / `ih`, kuorikaappaus).
+     */
+    fitName: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // **Nimen perässä vain oma luku** (`ScoreStyle.NAME`, testaajan toive 9.10.2026:
@@ -4770,15 +4974,41 @@ private fun PlayerPanelView(
                             .checkerRim(paint, panelLook.outline, DgBoard.OUTLINE),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = ownPoints?.let { stringResource(R.string.board_score_beside_name, panel.player.displayName, it) }
-                            ?: panel.player.displayName,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = ratedNameColor(panel, onPanel = true),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                    val name = ownPoints?.let { stringResource(R.string.board_score_beside_name, panel.player.displayName, it) }
+                        ?: panel.player.displayName
+                    val nameStyle = MaterialTheme.typography.titleSmall
+                    val nameColor = ratedNameColor(panel, onPanel = true)
+                    if (fitName) {
+                        // Pienennys ensin ja katkaisu vasta sitten, sama keino kuin [BarPips]issä.
+                        val measurer = rememberTextMeasurer()
+                        BoxWithConstraints(modifier = Modifier.weight(1f, fill = false)) {
+                            val wide = measurer.measure(name, nameStyle, maxLines = 1, softWrap = false).size.width
+                            val room = constraints.maxWidth
+                            val style = if (wide <= room || wide == 0) nameStyle else {
+                                val scale = maxOf(NAME_FIT_MIN_SCALE, room.toFloat() / wide)
+                                nameStyle.copy(
+                                    fontSize = nameStyle.fontSize * scale,
+                                    lineHeight = if (nameStyle.lineHeight.isSpecified) nameStyle.lineHeight * scale else nameStyle.lineHeight,
+                                )
+                            }
+                            Text(
+                                text = name,
+                                style = style,
+                                color = nameColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = name,
+                            style = nameStyle,
+                            color = nameColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
                 }
                 // **Ottelutilanne aina omalla rivillään** (Tommin päätös 5.10.2026: *"pelaajakortin
                 // ottelutieto ei sovi nimen kanssa aina, joten siirrä se omalle riville"*).
@@ -6200,6 +6430,58 @@ private fun MiddleStrip(
  * Lauta sellaisena kuin se piirretään: sivun `Swap Dice` (myös kokoamisen paikallinen
  * vastine, sama nimi) ja `Skip Game` pois kun kytkin sanoo niin. Muu lauta ennallaan.
  */
+/**
+ * Sivun napit jotka jätetään piirtämättä, koska pelaaja on piilottanut ne ja niiden napautus
+ * on tällä laudalla olemassa (Tommin valinnat 3.12.2026, `docs/UI.md` › *Vähimmät napit:
+ * esiasetus*). **Kytkin ei saa tehdä teosta mahdotonta**, joten jokaisella on oma ehtonsa:
+ *
+ * - `Roll Dice`: vastustajan noppien painallus on päällä ([diceRollTapFor]) ja vastustajan
+ *   nopat ovat laudalla. Mitattu 3.12.2026 raakasivuista: 2979 sivulla 2983:sta `Roll Dice`n
+ *   rinnalla on vastustajan heitto, ja neljä poikkeusta ovat sivuja heti oman tuplauksen
+ *   hyväksymisen jälkeen (`submit_Double`, `Accept_Beaver`). Niillä nappi jää.
+ * - `Double`: kuutio on laudalla, jolloin sen napautus on tuplaus. Sivun ruutu siirtyy
+ *   dialogiin ([cubeVerifyInDialog]).
+ * - `Submit Move`: noppien painallus lähettää tämän kokoamisen ([diceTapFor]).
+ *
+ * `Accept`, `Decline`, `Beaver!` ja `Undo Move` eivät ole tässä koskaan.
+ */
+internal fun hiddenSubmits(
+    submits: Collection<String>?,
+    rollDiceShown: Boolean,
+    doubleShown: Boolean,
+    submitMoveShown: Boolean,
+    rollTap: Boolean,
+    opponentDiceShown: Boolean,
+    cubeShown: Boolean,
+    submitTap: Boolean,
+): Set<String> {
+    if (submits.isNullOrEmpty()) return emptySet()
+    return buildSet {
+        if (!rollDiceShown && rollTap && opponentDiceShown && ROLL_DICE_SUBMIT in submits) add(ROLL_DICE_SUBMIT)
+        if (!doubleShown && cubeShown && DOUBLE_SUBMIT in submits) add(DOUBLE_SUBMIT)
+        if (!submitMoveShown && submitTap && CompositionSession.SUBMIT_MOVE in submits) add(CompositionSession.SUBMIT_MOVE)
+    }
+}
+
+/** Kantaako kuution dialogi sivun ruudun: vain piilotetulle `Double`lle, ks. [hiddenSubmits]. */
+internal fun cubeVerifyInDialog(label: String, hidden: Set<String>): Boolean =
+    label == DOUBLE_SUBMIT && DOUBLE_SUBMIT in hidden
+
+/**
+ * Lomake sellaisena kuin sen napit piirretään: [hidden] pois, ja piilotetun `Double`n ruutu
+ * mukana, koska se on dialogissa. Muut ruudut (`Verify Accept`, `Verify Decline`) jäävät.
+ */
+internal fun shownForm(form: BoardForm, hidden: Set<String>): BoardForm {
+    if (hidden.isEmpty()) return form
+    return form.copy(
+        submits = form.submits.filterNot { it in hidden },
+        verify = form.verify.takeUnless { DOUBLE_SUBMIT in hidden },
+    )
+}
+
+/** Piirrosta pois jätettävät sivun napit, ks. [hiddenSubmits]. Tyhjä kun mitään ei piiloteta. */
+internal val LocalHiddenSubmits = compositionLocalOf { emptySet<String>() }
+
 internal fun boardShown(board: BoardState, swapDiceShown: Boolean, skipGameShown: Boolean): BoardState {
     if (swapDiceShown && skipGameShown) return board
     return board.copy(
@@ -6547,6 +6829,71 @@ private fun StripNote(
  * Kuittausnappia ei ole. Rivi katoaa kun rasti laitetaan (rasti on vastaus huomautukseen),
  * kun lomake vaihtuu, tai kun riviä napautetaan.
  */
+/**
+ * Ahtaan näytön ilmoitus laudan alalaidassa (Tommin valinnat 4.12.2026, `docs/UI.md` ›
+ * *Ahdas näyttö ohjaa Tap to playhin*).
+ *
+ * Kaksi tilaa samassa paikassa. **Ehdotus** tulee kerran, kun paneeli ei mahdu laudan viereen
+ * ([narrow]) ja *Tap to play* on pois: kaikki kolme tekoa (kytkentä, App Help ja sulku)
+ * kuittaavat sen. **Selitys** tulee heti kytkennän jälkeen (Tommin tilaus samana päivänä:
+ * *"kerro heti mitä se merkitsee ja undo vanhempiin asetuksiin pitää olla mahdollista"*), ja
+ * sen *Undo* kytkee esiasetuksen pois, mikä palauttaa aiemmat napit ([TapToPlay.set]).
+ */
+@Composable
+private fun TapToPlayNotice(ui: TapToPlayUi, narrow: Boolean, modifier: Modifier = Modifier) {
+    var explaining by rememberSaveable { mutableStateOf(false) }
+    val offering = narrow && !ui.on && !ui.hintSeen
+    if (!offering && !explaining) return
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .padding(12.dp)
+            .widthIn(max = 520.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.primary.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+            // Kosketus ilmoitukseen ei saa osua lautaan sen alla.
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        if (explaining) {
+            Text(
+                text = namesStyled(R.string.tap_to_play_on_explain),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurface,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    ui.onSet(false)
+                    explaining = false
+                }) { Text(stringResource(R.string.tap_to_play_undo)) }
+                TextButton(onClick = { explaining = false }) { Text(stringResource(R.string.tap_to_play_got_it)) }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    text = namesStyled(R.string.tap_to_play_offer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = ui.onHintSeen) { Text(stringResource(R.string.tap_to_play_close)) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    ui.onHintSeen()
+                    ui.onSet(true)
+                    explaining = true
+                }) { Text(stringResource(R.string.tap_to_play_turn_on)) }
+                TextButton(onClick = {
+                    ui.onHintSeen()
+                    ui.onOpenHelp()
+                }) { Text(stringResource(R.string.help_q_small_screen)) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun VerifyHintRow(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     SelectionContainer {
@@ -7568,9 +7915,43 @@ private val IRREVERSIBLE_SUBMITS = setOf(DOUBLE_SUBMIT, "Accept", "Decline", BEA
 private fun CubeDialog(
     label: String,
     rolledBack: Boolean,
+    /**
+     * Sivun ruutu dialogissa, kun sen nappi on piilossa ([cubeVerifyInDialog], 3.12.2026).
+     * Rasti on yhä pakollinen: vahvistus ei lähde ennen sitä, joten eleitä on edelleen kolme
+     * (napautus, rasti, kuittaus).
+     */
+    verifyBox: String? = null,
+    verified: Boolean = false,
+    onVerifiedChange: (Boolean) -> Unit = {},
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    if (verifyBox != null) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(cubeDialogTitle(label))) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(cubeDialogBody(label)))
+                    Row(
+                        modifier = Modifier.clickable { onVerifiedChange(!verified) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(checked = verified, onCheckedChange = onVerifiedChange)
+                        Text(stringResource(R.string.board_verify, verifyBox))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onConfirm, enabled = verified) { Text(label) }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.dialog_cancel)) }
+            },
+        )
+        return
+    }
     ConfirmDialog(
         title = stringResource(cubeDialogTitle(label)),
         body = stringResource(cubeDialogBody(label)),
@@ -7619,6 +8000,15 @@ private fun cubeFontSize(chars: Int, cubeSize: Dp) =
 
 
 private val SIDE_PANEL_MIN = 150.dp
+
+/**
+ * Kapean kortin nimen pienin kerroin ennen katkaisua, ks. `PlayerPanelView`in `fitName`.
+ * 70 % `titleSmall`ista on noin 10 sp eli sama kuin lokerosarakkeen `labelSmall`.
+ */
+private const val NAME_FIT_MIN_SCALE = 0.7f
+
+/** Odotus laudan näkymisestä kuvan ottamiseen, ks. [BoardSnapshot]. */
+private const val BOARD_SNAPSHOT_DELAY_MS = 1500L
 private val SIDE_PANEL_MAX = 240.dp
 
 /**
@@ -7991,6 +8381,24 @@ internal fun PreviewBusy(style: BusyStyle, board: BoardState, look: BoardLook, m
  * päättymissivulle (`docs/AVOIMET.md`). Lähetys on pikaviesti, ja lomake luetaan
  * vastaanottajan profiilista (`BoardViewModel.sendMatchReply`).
  */
+/**
+ * Ahtaan näytön ilmoitus ja *Tap to play* laudalta (Tommin valinnat 4.12.2026, `docs/UI.md` ›
+ * *Ahdas näyttö ohjaa Tap to playhin*).
+ *
+ * Ilmoitus tulee kerran laudalle, kun paneeli ei mahdu laudan viereen ja esiasetus on pois.
+ * Kun pelaaja kytkee sen ilmoituksesta, sama paikka kertoo heti mitä se tarkoittaa, ja *Undo*
+ * palauttaa aiemmat napit samalla pois kytkennällä kuin asetusruudun kytkin.
+ */
+data class TapToPlayUi(
+    /** Koostamisen laskuri, ks. kutsu `MainActivity`ssä. Ei vaikuta piirtoon. */
+    val rev: Int = 0,
+    val on: Boolean = false,
+    val hintSeen: Boolean = true,
+    val onSet: (Boolean) -> Unit = {},
+    val onHintSeen: () -> Unit = {},
+    val onOpenHelp: () -> Unit = {},
+)
+
 data class MatchReplyUi(
     val send: ReplyUiState,
     val draft: String,
