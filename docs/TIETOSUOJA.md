@@ -31,6 +31,11 @@ valitsee: viennin tiedosto ja listojen alle näytettävien kuvien kansio.
 
 ## Mitä selosteessa on sanottava, koska se ei ole ilmeistä
 
+**Sanelun kuuntelee laitteen palvelu** (24.12.2026, `Dictation.kt`). Merkin ja muistutuksen mikrofoni avaa
+laitteen puheentunnistuksen. Sovellus saa vain tekstin. Mikrofonilupaa ei ole. Ääni voi
+silti lähteä palvelun tarjoajalle, joten seloste sanoo sen. **Julkinen sivu päivitetään samalla
+kun sanelu julkistetaan kauppaan**, ei ennen.
+
 **Viestiarkisto on Androidin Auto Backupissa.** Se tarkoittaa että arkisto voi kopioitua
 käyttäjän Google-tilille, jos laitteen varmuuskopiointi on päällä. Tämä on käyttäjän ja
 Googlen välinen asia eikä sovelluksen, mutta se on **tiedonsiirto pois laitteelta**, ja
@@ -103,6 +108,11 @@ Where your data goes
 
 - If you use the app's Export or Back up features, the app writes a file to the
   location you choose. Where that file then goes is up to you.
+
+- If you press the microphone in the field of a reminder or a marked position's
+  comment, your device's own speech recognition service listens and gives the app
+  the text. The app does not record or receive the sound. The service may send the sound to its
+  provider, such as Google, under that provider's privacy policy.
 
 - If you use Report a problem, the app shows a text with the app version, device
   model, Android version, screen size and your app settings, your own description of

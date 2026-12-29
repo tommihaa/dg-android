@@ -4,8 +4,10 @@ import android.graphics.Typeface
 import android.text.Annotation
 import android.text.Spanned
 import android.text.style.StyleSpan
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,9 +36,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -272,7 +276,27 @@ internal class HelpLinks(
     val onOpen: (HelpLink) -> Unit,
 )
 
-internal data class HelpItem(@StringRes val question: Int, @StringRes val answer: Int)
+internal data class HelpItem(
+    @StringRes val question: Int,
+    @StringRes val answer: Int,
+    val picture: HelpPicture? = null,
+)
+
+/** Vastauksen kuva. Paikan kertoo vastauksen `picture`-merkintä, ks. [splitAtPicture]. */
+internal data class HelpPicture(@DrawableRes val image: Int, @StringRes val description: Int)
+
+/**
+ * Selainikkuna, jonka kulmassa on skriptin laatikko (Tommin tilaus 29.12.2026: *"jotta sen
+ * sijaintikin visualisoituu"*). Piirtäjä `tyokalut/ohjekuva.py`.
+ */
+private val BROWSER_WINDOW = HelpPicture(R.drawable.help_browser_window, R.string.help_picture_browser_window)
+
+/**
+ * Laudan napautuskohdat ja eleet (Tommin tilaus 29.12.2026). `Tap to play` piilottaa napit, eikä
+ * ruudulla silloin mikään kerro mihin napauttaa. Piirtäjä `tyokalut/ohjekuva_piirto.py`.
+ */
+private val TAP_SPOTS = HelpPicture(R.drawable.help_tap_spots, R.string.help_picture_tap_spots)
+private val GESTURES = HelpPicture(R.drawable.help_gestures, R.string.help_picture_gestures)
 
 internal data class HelpGroup(@StringRes val heading: Int, val items: List<HelpItem>)
 
@@ -332,11 +356,11 @@ internal val HELP_GROUPS = listOf(
             HelpItem(R.string.help_q_forced, R.string.help_a_forced),
             HelpItem(R.string.help_q_double, R.string.help_a_double),
             HelpItem(R.string.help_q_unconfirmed, R.string.help_a_unconfirmed),
-            HelpItem(R.string.help_q_gestures, R.string.help_a_gestures),
+            HelpItem(R.string.help_q_gestures, R.string.help_a_gestures, GESTURES),
             HelpItem(R.string.help_q_beside, R.string.help_a_beside),
             HelpItem(R.string.help_q_skip, R.string.help_a_skip),
             HelpItem(R.string.help_q_look, R.string.help_a_look),
-            HelpItem(R.string.help_q_small_screen, R.string.help_a_small_screen),
+            HelpItem(R.string.help_q_small_screen, R.string.help_a_small_screen, TAP_SPOTS),
         ),
     ),
     HelpGroup(
@@ -346,7 +370,7 @@ internal val HELP_GROUPS = listOf(
             HelpItem(R.string.help_q_queue, R.string.help_a_queue),
             HelpItem(R.string.help_q_reply, R.string.help_a_reply),
             HelpItem(R.string.help_q_archive, R.string.help_a_archive),
-            HelpItem(R.string.help_q_one_device, R.string.help_a_one_device),
+            HelpItem(R.string.help_q_one_device, R.string.help_a_one_device, BROWSER_WINDOW),
             HelpItem(R.string.help_q_move_device, R.string.help_a_move_device),
         ),
     ),
@@ -459,6 +483,21 @@ internal fun CharSequence.helpStyled(
 }
 
 /**
+ * Vastaus kahtia sen kappaleen lopusta, jossa `<annotation picture="…">` on. Kuva piirtyy
+ * osien väliin. Tyhjä rivi osien välistä jää pois, koska kuva tekee välin. Merkinnätön vastaus
+ * palaa yhtenä osana, jolloin kuva jää vastauksen loppuun.
+ */
+internal fun CharSequence.splitAtPicture(): List<CharSequence> {
+    val mark = (this as? Spanned)
+        ?.getSpans(0, length, Annotation::class.java)
+        ?.firstOrNull { it.key == "picture" }
+        ?: return listOf(this)
+    val cut = indexOf("\n\n", getSpanEnd(mark))
+    if (cut < 0) return listOf(this)
+    return listOf(subSequence(0, cut), subSequence(cut + 2, length))
+}
+
+/**
  * Ruudun selite App Helpin tyylillä (Tommin tilaukset 4.12.2026: Settings *"App help- ja
  * Changes-tyyliin"*, sitten seitsemän muuta selitettä). Ruudun nimet merkitään `strings.xml`:ään
  * `<b>`-merkinnällä ja piirretään [helpBoldStyle]llä, värisanat omalla sävyllään.
@@ -539,13 +578,29 @@ private fun HelpItemView(
             val context = LocalContext.current
             val bold = helpBoldStyle()
             val heading = helpHeadingStyle()
+            val answer = context.resources.getText(item.answer)
+            val parts = if (item.picture == null) listOf(answer) else answer.splitAtPicture()
             SelectionContainer {
-                Text(
-                    text = context.resources.getText(item.answer).helpStyled(bold, heading, dgDark(), links),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(
                     modifier = Modifier.padding(start = 24.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    parts.forEachIndexed { i, part ->
+                        Text(
+                            text = part.helpStyled(bold, heading, dgDark(), links),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (i == 0 && item.picture != null) {
+                            Image(
+                                painter = painterResource(item.picture.image),
+                                contentDescription = stringResource(item.picture.description),
+                                contentScale = ContentScale.FillWidth,
+                                modifier = Modifier.widthIn(max = 350.dp).fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

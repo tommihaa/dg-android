@@ -36,7 +36,12 @@ sealed interface DiscussionUiState {
 
     data object Loading : DiscussionUiState
 
-    data class Loaded(val index: ForumIndex, val refreshing: Boolean = false) : DiscussionUiState
+    data class Loaded(
+        val index: ForumIndex,
+        /** Milloin [index] luettiin sivustolta; päivityksen yritys ei muuta tätä ([RefreshedLine]). */
+        val readAtEpochMillis: Long,
+        val refreshing: Boolean = false,
+    ) : DiscussionUiState
 
     /** 200 OK, mutta sivu ei ole palstan indeksi. */
     data object NotAForumPage : DiscussionUiState
@@ -181,6 +186,8 @@ class DiscussionViewModel(
     private val forms: FormSender,
     forumPathUpstream: Flow<String?>,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Haun hetki [RefreshedLine]lle; testi antaa oman kellonsa. */
+    private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     private val _path = MutableStateFlow<String?>(null)
@@ -295,7 +302,7 @@ class DiscussionViewModel(
                                     ?.name
                                     ?: _selectedBoard.value
                             }
-                            DiscussionUiState.Loaded(index)
+                            DiscussionUiState.Loaded(index, now())
                         } ?: DiscussionUiState.NotAForumPage
                     is DgResponse.Offline -> DiscussionUiState.Failed(Failure.Offline)
                     is DgResponse.ServerError ->
@@ -364,7 +371,7 @@ class DiscussionViewModel(
                 (pages.fetch(path) as? DgResponse.Ok)?.let { ForumParser.parseIndex(it.html) }
             }
             ?: return HideUiState.Unconfirmed
-        _state.value = DiscussionUiState.Loaded(fresh)
+        _state.value = DiscussionUiState.Loaded(fresh, now())
         return if (fresh.threads.none { it.hidePath == hidePath }) HideUiState.Idle else HideUiState.Unconfirmed
     }
 
@@ -626,7 +633,7 @@ class DiscussionViewModel(
                 (pages.fetch(path) as? DgResponse.Ok)?.let { ForumParser.parseIndex(it.html) }
             }
             ?: return PostUiState.Unconfirmed(ComposeKind.NEW_THREAD)
-        _state.value = DiscussionUiState.Loaded(fresh)
+        _state.value = DiscussionUiState.Loaded(fresh, now())
         val found = fresh.threads.any { it.title.trim() == title }
         return if (found) PostUiState.Done(ComposeKind.NEW_THREAD) else PostUiState.Unconfirmed(ComposeKind.NEW_THREAD)
     }

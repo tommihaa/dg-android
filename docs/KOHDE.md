@@ -2063,6 +2063,11 @@ hakematta `/bg/top`ia. Viestijonon `/bg/nextgame` tyhjänä on yhä mittaamatta.
   vahvistaa että reitti on oikea: vastaus itse ei kanna nappia kummassakaan suunnassa.
   Fixture `ignore_undone.html`.
 
+  **Sivuutettujen luetteloa ei löytynyt** (luettu tallennetuista sivuista 18.12.2026, palstan
+  kysymys ketjussa 64527). Tila näkyy vain pelaajan profiilin napissa (`Ignore <nimi>` tai
+  `UnIgnore <nimi>`), ja sivuston Help neuvoo vain saman napin. Rajaus: sivu jota ei ole
+  koskaan haettu ei näy tästä.
+
   **Ottelukutsu** (`POST /bg/invite/new`) vastaa 1146-tavuisella sivulla, jonka otsikko on
   `DailyGammon Invitation` ja runko `You have invited <a href=/bg/user/<id>>nimi</a> to a
   match.` Otsikko kertoo lopputuloksen, joten tunnistus on siinä

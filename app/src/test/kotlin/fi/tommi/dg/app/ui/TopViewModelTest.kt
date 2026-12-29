@@ -81,7 +81,29 @@ class TopViewModelTest {
         credentials: FakeCredentials,
         matchOrder: MatchOrderStore = FakeMatchOrder(),
         listedRounds: ListedRounds = ListedRounds(),
-    ) = TopViewModel(fetcher, credentials, matchOrder, listedRounds, io = dispatcher)
+    ) = TopViewModel(fetcher, credentials, matchOrder, listedRounds, now = { kello }, io = dispatcher)
+
+    /** Testin oma kello, jotta hakuajan muutos on väitettävissä. */
+    private var kello = 1_000L
+
+    @Test
+    fun `kaatunut paivitys pitaa vanhan hakuajan ja laudan tuoma luettelo saa uuden`() = runTest(dispatcher) {
+        val fetcher = RecordingFetcher { DgResponse.Ok(TYHJA_TOP_PAGE) }
+        val malli = malli(fetcher, FakeCredentials(DgCredentials("tommi", "salasana")))
+        advanceUntilIdle()
+        assertEquals(1_000L, (malli.state.value as TopUiState.Loaded).readAtEpochMillis)
+
+        // Vanha lista jää ruudulle kun verkko katkeaa, joten uusi hetki olisi väärä väite.
+        kello = 2_000L
+        fetcher.answer = { DgResponse.Offline(TEST_OFFLINE_CAUSE) }
+        malli.refresh()
+        advanceUntilIdle()
+        assertEquals(1_000L, (malli.state.value as TopUiState.Loaded).readAtEpochMillis)
+
+        kello = 3_000L
+        assertTrue(malli.adopt(TYHJA_TOP_PAGE))
+        assertEquals(3_000L, (malli.state.value as TopUiState.Loaded).readAtEpochMillis)
+    }
 
     @Test
     fun `jarjestys luetaan varastosta ja kirjoitetaan sinne`() {

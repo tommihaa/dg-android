@@ -50,6 +50,8 @@ sealed interface TopUiState {
 
     data class Loaded(
         val page: TopPage,
+        /** Milloin [page] luettiin sivustolta; päivityksen yritys ei muuta tätä ([RefreshedLine]). */
+        val readAtEpochMillis: Long,
         val refreshing: Boolean = false,
         /**
          * Ottelurivit ovat tiedossa vanhentuneita, joten niitä ei piirretä tämän haun ajaksi
@@ -363,7 +365,7 @@ class TopViewModel(
                     }.toMap(),
                 )
             }
-            ?.let { TopUiState.Loaded(it) }
+            ?.let { TopUiState.Loaded(it, now()) }
             ?: TopUiState.NotATopPage
 
     /**

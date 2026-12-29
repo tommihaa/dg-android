@@ -167,8 +167,8 @@ fun DiscussionScreen(
             TopAppBar(
                 colors = dgTopAppBarColors(),
                 title = {
-                    Text(
-                        when {
+                    TitleWithRefreshed(
+                        title = when {
                             previewing -> stringResource(R.string.discussion_preview_title)
                             compose is ComposeUiState.Loaded ->
                                 compose.page.heading ?: composeTitle(compose.kind)
@@ -184,7 +184,11 @@ fun DiscussionScreen(
                                 archive.monthLabel ?: stringResource(R.string.discussion_archive)
                             archive != null -> stringResource(R.string.discussion_archive)
                             else -> stringResource(R.string.discussion_title)
-                        }
+                        },
+                        // Aika koskee ketjulistaa, ei ketjua, arkistoa eikä lomaketta.
+                        readAtEpochMillis = (state as? DiscussionUiState.Loaded)
+                            ?.takeIf { compose == null && thread == null && archive == null }
+                            ?.readAtEpochMillis,
                     )
                 },
                 navigationIcon = {
@@ -355,6 +359,7 @@ private fun IndexView(
 
         is DiscussionUiState.Loaded -> ThreadList(
             index = state.index,
+            readAtEpochMillis = state.readAtEpochMillis,
             refreshing = state.refreshing,
             onOpenThread = onOpenThread,
             onOpenArchive = onOpenArchive,
@@ -370,6 +375,7 @@ private fun IndexView(
 @Composable
 private fun ThreadList(
     index: ForumIndex,
+    readAtEpochMillis: Long,
     refreshing: Boolean,
     onOpenThread: (ForumThread) -> Unit,
     onOpenArchive: (String) -> Unit,
@@ -378,9 +384,11 @@ private fun ThreadList(
     onHide: (ForumThread) -> Unit,
     onToggleHidden: () -> Unit,
 ) {
+    val refreshedAbove = refreshedInTopBar()
     Column(modifier = Modifier.fillMaxSize()) {
         ProgressSlot(active = refreshing)
         DgLazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            if (!refreshedAbove) item { RefreshedLine(readAtEpochMillis, Modifier.padding(top = 8.dp)) }
             if (index.threads.isEmpty()) {
                 item {
                     Text(

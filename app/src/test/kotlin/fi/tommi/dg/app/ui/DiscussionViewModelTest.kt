@@ -68,7 +68,28 @@ class DiscussionViewModelTest {
         forms = sender,
         forumPathUpstream = upstream.also { it.value = path },
         io = dispatcher,
+        now = { kello },
     )
+
+    /** Testin oma kello, jotta hakuajan muutos on väitettävissä. */
+    private var kello = 1_000L
+
+    @Test
+    fun `hakuaika on onnistuneen haun hetki ja vaihtuu vasta kun uusi sivu on luettu`() = runTest(dispatcher) {
+        val malli = malli(RecordingFetcher { DgResponse.Ok(INDEKSI) })
+        advanceUntilIdle()
+        assertEquals(1_000L, (malli.state.value as DiscussionUiState.Loaded).readAtEpochMillis)
+
+        kello = 2_000L
+        malli.refresh()
+        // Haku on kesken: vanha lista ja sen vanha hetki kulkevat yhdessä.
+        val kesken = malli.state.value as DiscussionUiState.Loaded
+        assertTrue(kesken.refreshing)
+        assertEquals(1_000L, kesken.readAtEpochMillis)
+
+        advanceUntilIdle()
+        assertEquals(2_000L, (malli.state.value as DiscussionUiState.Loaded).readAtEpochMillis)
+    }
 
     @Test
     fun `polun saapuminen laukaisee haun ja indeksi jasentyy`() {

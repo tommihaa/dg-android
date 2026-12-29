@@ -2574,8 +2574,12 @@ takia. Kolme muutosta ja yksi löydös.
 
 1. `MainActivity` antaa luvan piirtää loven alle (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`,
    API 28+). Androidin oletus kieltää sen vaakatilassa, joten pelkkä paddingin poisto ei
-   olisi riittänyt. Lukuruudut väistävät loven yhä `safeDrawingPadding`illa, joten lupa
-   ei näy niissä.
+   olisi riittänyt.
+   **Korjattu 29.12.2026:** tässä luki, että lukuruudut väistävät loven `safeDrawingPadding`illa.
+   Se ei pidä paikkaansa. Lukuruudut ovat `Scaffold`eja, joiden oletus väistää vain
+   järjestelmän palkit, eikä `safeDrawingPadding`ia kutsuta koodissa missään. Puhelimen
+   vaakatilassa reikä osuu siksi tekstiin, joka on näytön reunassa puolivälissä korkeutta.
+   Tommin havainto ja päätös: › *Your turn tiiviinä puhelimen vaakanäytöllä*.
    **Korjattu 4.10.2026:** oma asetus poistettiin, koska Play varoitti siitä (`SHORT_EDGES` on
    vanhentunut Android 15:ssä, lähde `MainActivity.onCreate`). Lupa ei kadonnut, koska
    `enableEdgeToEdge` antaa sen jo: API 30:stä alkaen `ALWAYS` ja API 28–29:ssä `SHORT_EDGES`
@@ -7124,7 +7128,12 @@ napille kuin mark?"*, päätös välimuoto): nappi pysyy Mark, koska se on teko 
 Message-napin vieressä Comments lukisi viestinä vastustajalle, mutta kenttä ottaa sen sanan
 jota GNU Backgammon, BGBlitz ja eXtreme Gammon käyttävät samasta asiasta, koska teksti menee
 `.sgf`:n `C[]`-kommentiksi sellaisenaan.
-Nappi on aina painettavissa, toisin kuin muistutuksen `Add`, koska merkin arvo on kohdassa
+**Kentässä on mikrofoni 24.12.2026 alkaen** (Tommin tilaus: perustelu pitää saada talteen pelatessa,
+koska sitä ei muista jälkikäteen). Nappi avaa laitteen puheentunnistuksen ja lisää tekstin luonnoksen
+perään. Tunnistus päättyy puhetaukoon, joten pitkä perustelu sanellaan pätkissä. Kenttä kasvaa
+viiteen riviin (ennen kaksi). Tommi kokeili Pixel 8a:lla ja kuittasi samana päivänä (*"sanelu toimii, lisää se remindersiin"*),
+joten sama nappi ja korkeus ovat myös muistutuksen kentässä. Koodi ja luvattomuuden peruste: `Dictation.kt`.
+Nappi `Mark` on aina painettavissa, toisin kuin muistutuksen `Add`, koska merkin arvo on kohdassa
 eikä selityksessä. Muistutuskenttä ja merkkikenttä eivät ole auki yhtä aikaa, koska laudan
 alla on tilaa yhdelle riville. ~~Tehty merkki näkyy heti laudan alla rivinä *Marked for
 analysis: move 377* ja sanalla, jos sana on, ja rivillä on sama × kuin muistutuksella.~~
@@ -10024,3 +10033,54 @@ tulleilla viesteillä (53 kpl) ei ole vastauslomaketta, ja vastattavilla pikavie
 ei ole ottelunumeroa. Pikaviestin voisi yhdistää otteluun lähettäjän nimellä ottelumuistista,
 mutta usealla lähettäjällä on monta ottelua. Tommi valitsi pelkän Clearin. Ottelun lopun
 `Reply to` lainaa jo ottelun nimen ja kierroksen, joten ottelun yhteys on siellä missä ottelu on.
+
+## Hakuaika Refreshed (29.12.2026)
+
+Tommin tilaus: *"haluaisin usein päivittyville näytöille kuten Forum/Discussion as of rivin
+viimeisimmästä sivun päivityksestä"*. Rivi `Refreshed 29 Dec 2026 02:31` on Forumin, Your turnin ja
+Loungen listan ensimmäinen. Se vierii listan mukana (`RefreshedLine.kt`). Tommi valitsi sen kolmesta
+mockupista. Hylätyt olivat kiinteä rivi yläpalkin alla ja rivi otsikon alla yläpalkissa.
+
+- **Vaakatasossa aika on yläpalkissa otsikon vieressä** (`TitleWithRefreshed`), pystyssä rivi on
+  listan alussa. Tommi arvasi ennustuskokeessa että rivi vie kallista tilaa puhelimen
+  vaakanäytöltä. Pixel 8a:lla rivi vei Forumissa 84 kuvapistettä, kun ketjurivi on 155 ja ruudulle
+  mahtuu noin kolme ketjua. Palkissa otsikon ja oman nimen väli on tyhjä.
+- Sana oli ensin `As of`. Tommi kaipasi selkeämpää ja valitsi sanan `Refreshed`, joka viittaa
+  `Refresh`-nappiin. `Updated` hylättiin, koska se voisi Forumissa tarkoittaa viimeisintä viestiä.
+- Hetki on onnistuneen haun eikä yrityksen. Se kulkee tilassa listan rinnalla
+  (`readAtEpochMillis`). Kun Your turnin päivitys kaatuu, vanha lista ja sen vanha hetki jäävät.
+- Loungessa hetki on loungen oman sivun. Players ja Tournament Hall ovat omia sivujaan, joten
+  niiden rivit voivat olla vanhempia tai uudempia. App Help sanoo sen.
+- Tournaments pitää rivinsä `Opponents and rounds as of`, koska se kertoo ottelumuistin iän.
+- Laudalla ja asetuksissa riviä ei ole: laudalla ei ole tilaa, eivätkä asetukset päivity itsestään.
+
+## Your turn tiiviinä puhelimen vaakanäytöllä (29.12.2026)
+
+Tommi: *"Matches/Your turn näytöllä on ahtaassa vaakatilassa liian monta riviä, voisiko niitä
+tiivistää jotta pelattavat ottelut näkyisi paremmin?"* Hän valitsi kolmesta mockupista tiiviimmän
+(C). Pystyasento ja tabletti eivät muutu.
+
+- **Laitteen omat rivit rinnakkain**: arkiston päivät, versio ja merkityt asemat yhdellä rivillä.
+- **Valitsin `Your turn` / `Tournaments` yläpalkissa** ajan ja oman nimen välissä.
+- **Ottelu kahdella rivillä**: ajat, kierros ja pituus vastustajan nimen perässä. Mitään tietoa ei
+  jätetä pois. Jos rivi ei mahdu, niin ajat jatkuvat seuraavalle riville.
+
+Raja on `topLayout()` (`TopCompact.kt`): vaaka-asento ja alle 480 dp:n korkeus. Valitsin vaatii
+palkkiin lisäksi 800 dp:n leveyden, jota suurempi tekstikoko nostaa samassa suhteessa. Pixel 8a on
+vaakana 914 × 411 dp. Muilla puhelimilla valitsin voi siis jäädä omalle rivilleen.
+
+**Ennustuskoe:** Tommi arvasi yläpalkin ahtauden, kolmannelle riville valuvat ajat ja nappien
+määräämän rivikorkeuden. Ensimmäinen osui: `Refreshed`-ajasta katkesivat minuutit. Aika jakautuu nyt
+ahtaassa palkissa kahdelle riville. Kaksi muuta eivät osuneet. Pixel 8a:lla näkyy kolme kokonaista
+ottelua ilman vieritystä, kun ennen ei näkynyt yhtään. Mitattu esikatselulla
+(`docs/TESTAUS.md` › Luettelo keksityillä otteluilla).
+
+**Versiorivin kehys mahtuu kokonaan (29.12.2026).** Version 2.9 laiteajossa päivitysmerkin purppuran
+kehyksen yläreuna leikkautui, koska tiivis rivi on listan ensimmäinen ja kehys piirtyy tekstin
+ulkopuolelle. Rivi sai 4 dp:n yläpehmusteen. Esikatselu ei näyttänyt vikaa, koska siinä ei ole
+päivitysmerkkiä.
+
+**Kameran reikä saa osua `Sort`-sanan päälle (Tommin päätös 29.12.2026).** Tommi kokeili tiivistä
+näkymää Pixelillä: *"näyttää hyvältä, kamerarako osuu Sort-sanan päälle"*. Vaihtoehto oli
+aloittaa kaikkien lukuruutujen sisältö vaakana reiän vierestä. Hinta olisi ollut noin 5 %
+leveydestä (loven inset 121 px, mitattu 16.9.2026). Tommi valitsi jättää näkymän ennalleen.

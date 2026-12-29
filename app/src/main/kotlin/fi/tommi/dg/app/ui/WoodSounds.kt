@@ -21,8 +21,8 @@ import fi.tommi.dg.domain.BoardState
  * tuplaus. Neljäs on ohi-napautus pisteeseen jolta ei voi siirtää (6.10.2026), ja se soi vain
  * painalluskytkimen ollessa päällä. Viides on gongi kun `Next` tuo seuraavan ottelun ruudulle
  * (10.10.2026, Tommin valinta: *"kung-fu-ottelun tunnelmaa luova gongi"*). Äänet on syntetisoitu (`tyokalut/puuaanet.py`), joten
- * lisenssiä ei ole. Poikkeus 10.12.2026 alkaen: ottelun ääneksi voi valita myös tuulikellon tai
- * koulukellon ([MatchSound]), jotka ovat public domain -äänityksiä (`tyokalut/aanitykset.md`).
+ * lisenssiä ei ole. Poikkeus 10.12.2026 alkaen: ottelun ääneksi voi valita myös
+ * vapaan äänityksen, esimerkiksi tuulikellon ([MatchSound], `tyokalut/aanitykset.md`).
  * **Nopat ja nappula ovat 10.12.2026 alkaen oikeita äänityksiä ja seuraavat lautaa**
  * ([boardSoundRes]): Freesoundin CC0-äänityksiä, otteet `tyokalut/lautaotteet.py`.
  *
@@ -68,6 +68,11 @@ internal fun matchSoundRes(sound: MatchSound): Int = when (sound) {
     MatchSound.GONG -> R.raw.match_gong
     MatchSound.WIND_CHIME -> R.raw.match_wind_chime
     MatchSound.SCHOOL_BELL -> R.raw.match_school_bell
+    MatchSound.BOXING_BELL -> R.raw.match_boxing_bell
+    MatchSound.SHIP_BELL -> R.raw.match_ship_bell
+    MatchSound.CUCKOO_ONE -> R.raw.match_cuckoo_one
+    MatchSound.CUCKOO_THREE -> R.raw.match_cuckoo_three
+    MatchSound.HARP -> R.raw.match_harp
     MatchSound.RANDOM -> error("RANDOM ratkaistaan pickMatchSoundissa")
 }
 
@@ -78,7 +83,7 @@ internal fun matchSoundRes(sound: MatchSound): Int = when (sound) {
  * ääni lasketaan ottelun numerosta kuten ottelukohtainen lauta (`boardForMatch`), joten sama
  * ottelu soi aina samalla äänellä ja yhdistelmästä lauta ja ääni voi tunnistaa ottelun ilman
  * nimeä. Numero sekoitetaan eri tavalla kuin laudassa, jotta ääni ei seuraa lautaa: kolmella
- * laudalla ja kolmella äänellä yhdistelmiä on yhdeksän. Ilman numeroa (asetusruudun `Play`)
+ * laudalla ja kahdeksalla äänellä yhdistelmiä on 24. Ilman numeroa (asetusruudun `Play`)
  * arvotaan, ei samaa kuin [last].
  */
 internal fun pickMatchSound(
@@ -140,7 +145,7 @@ internal class WoodSoundPlayer(context: Context) {
     private val accessibility = context.getSystemService(AccessibilityManager::class.java)
     private val pool = SoundPool.Builder()
         // Gongi soi 2,2 s, joten uuden ottelun ensimmäinen kolahdus mahtuu sen rinnalle.
-        // Tuulikello ja koulukello soivat 2,6 s.
+        // Pisimmät ottelun äänet soivat 2,6 s.
         .setMaxStreams(3)
         .setAudioAttributes(
             AudioAttributes.Builder()
@@ -157,17 +162,23 @@ internal class WoodSoundPlayer(context: Context) {
         .distinct()
         .associateWith { pool.load(context, it, 1) }
 
-    /** Ottelun äänen kolme vaihtoehtoa; [WoodSound.MATCH] soittaa valitun näistä. */
+    /** Ottelun äänen vaihtoehdot; [WoodSound.MATCH] soittaa valitun näistä. */
     private val matchIds = MatchSound.entries.filter { it != MatchSound.RANDOM }
         .associateWith { pool.load(context, matchSoundRes(it), 1) }
     private val theme = SharedPrefsAppTheme(context)
     private var lastMatch: MatchSound? = null
 
-    /** Ääni luetaan asetuksesta joka soitolla, jotta asetusten muutos kuuluu heti. */
-    private fun idFor(sound: WoodSound, matchId: String?, board: BoardStyle): Int? {
+    /** Viimeksi kuunneltu ääni ([preview]), 0 kun mitään ei ole kuunneltu. */
+    private var previewStream = 0
+
+    /**
+     * Ääni luetaan asetuksesta joka soitolla, jotta asetusten muutos kuuluu heti. [match] ohittaa
+     * asetuksen, kun asetusruudulla kuunnellaan muuta kuin valittua ottelun ääntä.
+     */
+    private fun idFor(sound: WoodSound, matchId: String?, board: BoardStyle, match: MatchSound? = null): Int? {
         if (sound == WoodSound.DICE || sound == WoodSound.CHECKER) return boardIds[boardSoundRes(sound, board)]
         if (sound != WoodSound.MATCH) return ids[sound]
-        val pick = pickMatchSound(theme.matchSound(), lastMatch, matchId).also { lastMatch = it }
+        val pick = pickMatchSound(match ?: theme.matchSound(), lastMatch, matchId).also { lastMatch = it }
         return matchIds[pick]
     }
 
@@ -186,10 +197,15 @@ internal class WoodSoundPlayer(context: Context) {
      * **Äänetön tila voittaa tässäkin** (Tommin valinta samana päivänä: *"en pidä pyytämättä ja
      * yllättäen soivista äänistä"*). TalkBackin raja ei koske kuuntelua: painettu ääni ei peitä
      * puhetta yllättäen. Palauttaa epätoden kun äänetön tila esti, jotta ruutu voi kertoa syyn.
+     *
+     * [match] on ottelun äänen vaihtoehto jonka omalta riviltä painettiin (29.12.2026), null
+     * soittaa valitun. Uusi kuuntelu katkaisee edellisen, koska ottelun äänet soivat yli kaksi
+     * sekuntia ja vertailtavat äänet menisivät muuten päällekkäin.
      */
-    fun preview(sound: WoodSound, board: BoardStyle = BoardStyle.SITE): Boolean {
+    fun preview(sound: WoodSound, board: BoardStyle = BoardStyle.SITE, match: MatchSound? = null): Boolean {
         if (audio?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return false
-        idFor(sound, null, board)?.let { pool.play(it, VOLUME, VOLUME, 1, 0, 1f) }
+        pool.stop(previewStream)
+        previewStream = idFor(sound, null, board, match)?.let { pool.play(it, VOLUME, VOLUME, 1, 0, 1f) } ?: 0
         return true
     }
 

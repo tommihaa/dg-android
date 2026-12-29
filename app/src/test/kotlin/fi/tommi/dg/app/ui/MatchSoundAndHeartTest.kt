@@ -36,7 +36,7 @@ class MatchSoundAndHeartTest {
             kuullut += seuraava
             edellinen = seuraava
         }
-        assertEquals(setOf(MatchSound.GONG, MatchSound.WIND_CHIME, MatchSound.SCHOOL_BELL), kuullut)
+        assertEquals(MatchSound.entries.toSet() - MatchSound.RANDOM, kuullut)
     }
 
     /** Sama ottelu soi aina samalla äänellä, myös kun edellinen ääni vaihtelee (10.12.2026). */
@@ -52,18 +52,18 @@ class MatchSoundAndHeartTest {
     }
 
     /**
-     * Ääni ei seuraa lautaa: oletusjoukon kolmella laudalla ja kolmella äänellä kaikki yhdeksän
+     * Ääni ei seuraa lautaa: oletusjoukon kolmella laudalla ja kahdeksalla äänellä kaikki 24
      * yhdistelmää esiintyvät peräkkäisillä otteluiden numeroilla, joten yhdistelmä erottaa
      * otteluita paremmin kuin lauta yksin.
      */
     @Test
-    fun laudallaJaAanellaOnYhdeksanYhdistelmaa() {
-        val yhdistelmat = (5_300_000..5_300_200).map { it.toString() }.map { ottelu ->
+    fun laudallaJaAanellaOnKaikkiYhdistelmat() {
+        val yhdistelmat = (5_300_000..5_302_000).map { it.toString() }.map { ottelu ->
             boardForMatch(ottelu, BoardShuffleStore.DEFAULT_POOL) to pickMatchSound(MatchSound.RANDOM, null, ottelu)
         }
-        assertEquals(9, yhdistelmat.toSet().size)
+        assertEquals(24, yhdistelmat.toSet().size)
         // Jakauma on tasainen: yksikään yhdistelmä ei vie yli kahta kertaa tasaosuuttaan.
-        yhdistelmat.groupingBy { it }.eachCount().values.forEach { assertTrue(it < 2 * 201 / 9) }
+        yhdistelmat.groupingBy { it }.eachCount().values.forEach { assertTrue(it < 2 * 2001 / 24) }
     }
 
     /** Tommin valinnat 10.12.2026: hyväksytyt äänet, ja merkitsemättömät laudat jakavat ne. */

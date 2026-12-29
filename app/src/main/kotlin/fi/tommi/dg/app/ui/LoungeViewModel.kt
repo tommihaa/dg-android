@@ -49,7 +49,12 @@ sealed interface LoungeUiState {
 
     data object Loading : LoungeUiState
 
-    data class Loaded(val page: LoungePage, val refreshing: Boolean = false) : LoungeUiState
+    data class Loaded(
+        val page: LoungePage,
+        /** Milloin [page] luettiin sivustolta; päivityksen yritys ei muuta tätä ([RefreshedLine]). */
+        val readAtEpochMillis: Long,
+        val refreshing: Boolean = false,
+    ) : LoungeUiState
 
     /**
      * Palvelin vastasi 200 OK:lla, mutta sivu ei ole lounge. Sama kaava ja sama syy kuin
@@ -213,6 +218,8 @@ class LoungeViewModel(
      */
     private val starts: fi.tommi.dg.app.session.TournamentStartStore =
         fi.tommi.dg.app.session.TournamentStartStore.NONE,
+    /** Haun hetki [RefreshedLine]lle; testi antaa oman kellonsa. */
+    private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     private class MemoryFolds : LoungeFoldStore {
@@ -343,7 +350,7 @@ class LoungeViewModel(
                 // Null tarkoittaa aina "ei tämä sivu", eikä kutsupaikan tarvitse muistaa
                 // kysyä erikseen: jäsennin tunnistaa itse, ks. `DgPages`.
                 LoungeParser.parse(response.html)
-                    ?.let { LoungeUiState.Loaded(it) }
+                    ?.let { LoungeUiState.Loaded(it, now()) }
                     ?: LoungeUiState.NotALoungePage
             is DgResponse.Offline -> LoungeUiState.Failed(Failure.Offline)
             is DgResponse.ServerError -> LoungeUiState.Failed(Failure.Server(response.code))
@@ -561,7 +568,7 @@ class LoungeViewModel(
                         if (lounge == null) {
                             SignupUiState.Unconfirmed(action)
                         } else {
-                            _state.value = LoungeUiState.Loaded(lounge)
+                            _state.value = LoungeUiState.Loaded(lounge, now())
                             val row = lounge.tournaments.firstOrNull {
                                 it.eventId != null && it.eventId == tournament.eventId
                             }
@@ -652,7 +659,7 @@ class LoungeViewModel(
                         if (lounge != null) {
                             // Vastaus on jo tuore lounge, joten lista päivittyy siitä
                             // ilman uutta hakua.
-                            _state.value = LoungeUiState.Loaded(lounge)
+                            _state.value = LoungeUiState.Loaded(lounge, now())
                             JoinUiState.Joined
                         } else if (DgPages.isJoinConfirmationPage(response.html)) {
                             // Sivuston oma kuittaussivu (mitattu 31.8.2026): se sanoo

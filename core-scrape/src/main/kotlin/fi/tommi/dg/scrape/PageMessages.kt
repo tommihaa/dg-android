@@ -154,12 +154,15 @@ object PageMessages {
      * Lähetetty teksti sivulta jolta lomake lähti, tai null kun sivu ei kerro kenelle viesti
      * meni.
      *
-     * Kolme sivua, samat säännöt kuin sovelluksen kolmella lähetysreitillä
+     * Neljä sivua, samat säännöt kuin sovelluksen omilla lähetysreiteillä
      * ([outgoingMessage]):
      * - **Chat** (`/bg/move/`, lauta tai päättymissivu): ottelun viesti, vastaus sivun
      *   saapuneeseen viestiin jos sellainen oli.
      * - **Jonon viestisivu** (`/bg/sendmsg/`): saman lajin viesti kuin se johon vastattiin.
      * - **Profiili** (`/bg/sendmsg/`): pikaviesti, aloitus eikä vastaus.
+     * - **Päättymissivun `Reply to`** (`/bg/sendmsg/`): pikaviesti ilman ottelua ja ilman
+     *   vastattavaa, kuten sovelluksen oma `Reply to`. Lisätty 29.12.2026, kun Tommin
+     *   tiedostosta jäi kaksi viestiä lukematta (`docs/AVOIMET.md`).
      *
      * Otsikkoa ei ole, koska sovelluksen kirjaama otsikko on kuittaussivun lause, ja selain on
      * jo poistunut sivulta ennen kuittausta. Tyhjä on siis tieto eikä puute.
@@ -202,11 +205,16 @@ object PageMessages {
                 replyToInbox = item.sender?.name to item.body,
             )
         }
-        val profile = ProfileParser.parse(html) ?: return null
+        val profile = ProfileParser.parse(html)
+        val recipient = if (profile != null) {
+            profile.player.name
+        } else {
+            matchOverRecipient(html, action) ?: return null
+        }
         return Sent(
             message = outgoingMessage(
                 matchId = null,
-                opponent = profile.player.name,
+                opponent = recipient,
                 self = self,
                 body = text,
                 rawHeader = "",
@@ -214,5 +222,19 @@ object PageMessages {
                 sentAtEpochMillis = sentAtEpochMillis,
             ),
         )
+    }
+
+    private val SENDMSG_ID = Regex("""/bg/sendmsg/(\d+)""")
+
+    /**
+     * Päättymissivun pikaviestin saaja: se pistetaulukon pelaaja, jonka tunnus on lomakkeen
+     * osoitteessa. Null kun tunnusta ei ole taulukossa, koska väärälle henkilölle kirjattu
+     * viesti on huonompi kuin puuttuva, ja tuonti kertoo lukematta jääneet.
+     */
+    private fun matchOverRecipient(html: String, action: String): String? {
+        val id = SENDMSG_ID.find(action)?.groupValues?.get(1) ?: return null
+        return MatchOverParser.parse(html)?.scores
+            ?.firstOrNull { it.player.userId == id }
+            ?.player?.name
     }
 }

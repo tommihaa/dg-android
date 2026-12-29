@@ -2,6 +2,15 @@
 
 What each version of DG Android changed, newest first. The version you have is on Top Page and at the bottom of Settings > This device.
 
+## 2.9 (27) · 29 Dec 2026
+
+- **Dictate**, the microphone in the field of a reminder and of a marked position's comment, writes down what you say. Your device's own speech recognition listens, and it may send the sound to its provider, such as Google. A device without speech recognition has no microphone.
+- Messages you read or send in a browser on a computer can now join the archive. A small script in the browser keeps them in a file, and **Import** on the **Inbox** tab reads it. **App Help** tells how under F.5, **Why does it matter where I read my messages?**
+- **Sound for the next match** has five new sounds: **Boxing bell**, **Ship's bell**, **Cuckoo clock, one call**, **Cuckoo clock, three calls** and **Harp**. Every sound under **Game sounds** has its own **Play**, so you can hear it before you choose.
+- **Your turn**, **Lounge** and **Forum** show when the page was last read from DailyGammon, for example Refreshed 29 Dec 2026 12:43.
+- **App Help** has pictures: where to tap on the board with **Tap to play** on, the gestures and the browser script. The steps for the script are numbered.
+- On a phone held sideways, **Your turn** takes less room for everything else, so more matches show at once.
+
 ## 2.8 (26) · 10 Dec 2026
 
 - After an update, the version on **Top Page** and at the bottom of **Settings** > **This device** gets a purple frame that pulses a few times and then stays. Tapping the version opens **Changes** and takes the frame away from both. Opening Changes from **Info** leaves it.

@@ -3,6 +3,7 @@ package fi.tommi.dg.app.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.OutlinedButton
 import fi.tommi.dg.domain.PlayerRef
 import androidx.compose.foundation.clickable
@@ -37,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -154,6 +156,29 @@ fun TopScreen(
     pending: List<PendingAction> = emptyList(),
     onOpenPending: (PendingAction) -> Unit = {},
 ) {
+    val layout = topLayout()
+    // Valitsin on joko yläpalkissa (matala vaakanäyttö) tai palkin alla omana rivinään.
+    val segmentSwitch: @Composable (Modifier) -> Unit = { switchModifier ->
+        // Vuorojen määrä segmentin nimessä (Tommin tilaus 27.9.2026), vain tuoreesta
+        // sivusta: vanhentunut luku olisi väite jota ruutu ei enää tiedä.
+        val yourTurn = (state as? TopUiState.Loaded)
+            ?.takeUnless { it.matchesStale }?.page?.yourTurnCount ?: 0
+        // Turnausten määrä samaan tapaan (Tommin tilaus 12.11.2026). Luku tulee
+        // ladatusta listasta, ja ennen segmentin avausta viimeksi luetusta, kun se on
+        // tämän tilin polulta (Tommi: "riittää viimeisin tieto"). Listaa ei haeta
+        // tätä varten.
+        val ownPath = (state as? TopUiState.Loaded)?.page?.activeTournamentsPath
+        val tournamentCount = (tournaments as? OwnTournamentsUiState.Loaded)?.page?.rows?.size
+            ?: lastTournamentCount?.takeIf { ownPath != null && it.path == ownPath }?.count
+            ?: 0
+        SegmentRow(
+            selected = segment,
+            yourTurnCount = yourTurn,
+            tournamentCount = tournamentCount,
+            onSelect = onSelectSegment,
+            modifier = switchModifier,
+        )
+    }
     Scaffold(
         modifier = modifier,
         // Läpinäkyvä, jotta ruudun tausta ja sen kuvio näkyvät läpi: ne
@@ -162,7 +187,30 @@ fun TopScreen(
         topBar = {
             TopAppBar(
                 colors = dgTopAppBarColors(),
-                title = { Text(stringResource(R.string.top_title)) },
+                title = {
+                    // Aika koskee otteluluetteloa, joten Tournamentsissa ja tyhjennetyllä
+                    // luettelolla sitä ei ole.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Paino pitää valitsimen samassa kohdassa kun aika katoaa
+                        // Tournamentsissa.
+                        Box(modifier = Modifier.weight(1f)) {
+                            TitleWithRefreshed(
+                                title = stringResource(R.string.top_title),
+                                readAtEpochMillis = (state as? TopUiState.Loaded)
+                                    ?.takeIf { segment == MatchesSegment.YourTurn && !it.matchesStale }
+                                    ?.readAtEpochMillis,
+                            )
+                        }
+                        if (layout.switchInBar && state !is TopUiState.SignedOut) {
+                            // Leveys on annettava, koska valitsin mitoittaa itsensä muuten
+                            // pisimmän sanan eikä nimen mukaan. Se kasvaa tekstin mukana.
+                            val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                            segmentSwitch(
+                                Modifier.padding(start = 4.dp, end = 12.dp).width(SWITCH_WIDTH * fontScale)
+                            )
+                        }
+                    }
+                },
                 actions = {
                     if (state !is TopUiState.SignedOut) {
                         ProfileAction((state as? TopUiState.Loaded)?.page?.user, onOpenPage)
@@ -202,24 +250,12 @@ fun TopScreen(
 
             // Segmenttirivi vain kirjautuneena: uloskirjautuneena ruudulla on
             // kirjautumislomake, eikä kummallakaan listalla ole silloin mitään sanottavaa.
-            if (state !is TopUiState.SignedOut) {
-                // Vuorojen määrä segmentin nimessä (Tommin tilaus 27.9.2026), vain tuoreesta
-                // sivusta: vanhentunut luku olisi väite jota ruutu ei enää tiedä.
-                val yourTurn = (state as? TopUiState.Loaded)
-                    ?.takeUnless { it.matchesStale }?.page?.yourTurnCount ?: 0
-                // Turnausten määrä samaan tapaan (Tommin tilaus 12.11.2026). Luku tulee
-                // ladatusta listasta, ja ennen segmentin avausta viimeksi luetusta, kun se on
-                // tämän tilin polulta (Tommi: "riittää viimeisin tieto"). Listaa ei haeta
-                // tätä varten.
-                val ownPath = (state as? TopUiState.Loaded)?.page?.activeTournamentsPath
-                val tournamentCount = (tournaments as? OwnTournamentsUiState.Loaded)?.page?.rows?.size
-                    ?: lastTournamentCount?.takeIf { ownPath != null && it.path == ownPath }?.count
-                    ?: 0
-                SegmentRow(
-                    selected = segment,
-                    yourTurnCount = yourTurn,
-                    tournamentCount = tournamentCount,
-                    onSelect = onSelectSegment,
+            if (state !is TopUiState.SignedOut && !layout.switchInBar) {
+                segmentSwitch(
+                    Modifier
+                        .fillMaxWidth()
+                        .dgReadingSurface()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
 
@@ -281,7 +317,9 @@ fun TopScreen(
                 } else {
                     CompositionLocalProvider(LocalListPull provides onRefresh) {
                         MatchList(
+                            compact = layout.compact,
                             page = state.page,
+                            readAtEpochMillis = state.readAtEpochMillis,
                             order = order,
                             onSort = onSort,
                             refreshing = state.refreshing,
@@ -326,6 +364,9 @@ internal fun ProfileAction(self: PlayerRef?, onOpenPage: (String) -> Unit) {
     }
 }
 
+/** Valitsimen leveys yläpalkissa: `Tournaments (38)` ja valinnan merkki mahtuvat puolikkaaseen. */
+private val SWITCH_WIDTH = 340.dp
+
 /**
  * Kaksi rinnakkaista listaa, molemmat näkyvissä yhden napautuksen päässä.
  *
@@ -341,13 +382,9 @@ private fun SegmentRow(
     yourTurnCount: Int,
     tournamentCount: Int,
     onSelect: (MatchesSegment) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    SingleChoiceSegmentedButtonRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .dgReadingSurface()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
+    SingleChoiceSegmentedButtonRow(modifier = modifier) {
         MatchesSegment.entries.forEachIndexed { index, segment ->
             SegmentedButton(
                 selected = segment == selected,
@@ -431,9 +468,12 @@ private fun PendingActionNotice(action: PendingAction, onOpen: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MatchList(
+    compact: Boolean,
     page: TopPage,
+    readAtEpochMillis: Long,
     order: MatchOrder,
     onSort: (MatchSortKey) -> Unit,
     refreshing: Boolean,
@@ -466,16 +506,25 @@ private fun MatchList(
         DgLazyColumn(modifier = Modifier.fillMaxSize()) {
             item {
                 Column {
+                    if (!refreshedInTopBar()) RefreshedLine(readAtEpochMillis)
                     // Ennen otteluita ja ennen tyhjän listan tekstiä, koska arkisto on olemassa
                     // riippumatta siitä onko otteluita. Tyhjä lista ei saa viedä reunapäivää
                     // mukanaan.
-                    ArchiveEdgeLine(edge = archiveEdge)
-                    AppVersionLine(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), onOpenChanges = onOpenChanges, isNew = versionNew)
+                    val deviceLines = @Composable {
+                        ArchiveEdgeLine(edge = archiveEdge)
+                        AppVersionLine(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), onOpenChanges = onOpenChanges, isNew = versionNew)
 
-                    // Merkityt asemat samaa lajia kuin reunapäivä: laitteen oma tieto
-                    // joka on olemassa riippumatta otteluista. Linkki eikä lukema, koska
-                    // lista on sen takana (15.9.2026).
-                    MarksLine(count = markCount, onOpen = onOpenMarks)
+                        // Merkityt asemat samaa lajia kuin reunapäivä: laitteen oma tieto
+                        // joka on olemassa riippumatta otteluista. Linkki eikä lukema, koska
+                        // lista on sen takana (15.9.2026).
+                        MarksLine(count = markCount, onOpen = onOpenMarks)
+                    }
+                    // Tiiviinä samat kolme tietoa rinnakkain. Rivittyvä, jotta kapeassa
+                    // ikkunassa tai suurella tekstillä mikään ei leikkaudu. Yläpehmuste on
+                    // versiorivin purppuralle kehykselle, joka piirtyy tekstin ulkopuolelle:
+                    // rivi on listan ensimmäinen, ja ilman pehmustetta kehyksen yläreuna
+                    // leikkautui (laiteajo 29.12.2026).
+                    if (compact) FlowRow(modifier = Modifier.padding(top = 4.dp)) { deviceLines() } else deviceLines()
 
                     // Arkiston, asetusten ja manuaalin sisäänkäynnit olivat tässä riveinä
                     // 26.8.2026 asti, koska yläpalkissa ei ollut niille tilaa. Välilehtipalkki
@@ -513,6 +562,7 @@ private fun MatchList(
                 // playPath on null, ja klikattavalta näyttävä rivi joka ei ole on huonompi
                 // kuin rivi joka ei näytä klikattavalta.
                 MatchRow(
+                    compact = compact,
                     match = match,
                     onOpen = match.playPath?.let { { onOpenMatch(match) } },
                     onReview = match.reviewPath?.let { path -> { onOpenPage(path) } },
@@ -706,6 +756,8 @@ private fun MatchSortRow(order: MatchOrder, onSort: (MatchSortKey) -> Unit) {
  */
 @Composable
 private fun MatchRow(
+    /** Ajat vastustajan rivillä eikä omallaan, ks. [TopLayout]. */
+    compact: Boolean,
     match: Match,
     onOpen: (() -> Unit)?,
     /**
@@ -730,7 +782,7 @@ private fun MatchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
     Column(modifier = Modifier.weight(1f)) {
@@ -751,18 +803,21 @@ private fun MatchRow(
 
         // Vastustaja omalle rivilleen: han on se toinen osapuoli eika yksi luku muiden
         // joukossa, ja nimi on ainoa kentta jota ei lueta numerona.
-        Text(
-            text = textWithPlayerColor(
-                stringResource(R.string.top_versus, match.opponent.displayName),
-                match.opponent.name,
-                match.opponent.userId,
-                match.opponent.profilePath,
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+        val versus: @Composable (Modifier) -> Unit = { versusModifier ->
+            Text(
+                text = textWithPlayerColor(
+                    stringResource(R.string.top_versus, match.opponent.displayName),
+                    match.opponent.name,
+                    match.opponent.userId,
+                    match.opponent.profilePath,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = versusModifier,
+            )
+        }
+        if (!compact) versus(Modifier.padding(top = 2.dp))
 
         // Aikakentat naytetaan raakana. Sovellus ei muunna eika yhdista lukemia, joten se ei
         // vaita niista enempaa kuin sivu itse sanoo.
@@ -790,9 +845,12 @@ private fun MatchRow(
             match.matchLength?.let { Triple(R.string.top_value_length, it.toString(), 0) },
         )
         FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = if (compact) 2.dp else 4.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Tiiviinä vastustaja aloittaa saman rivin. Rivi jatkuu seuraavalle jos ajat
+            // eivät mahdu, joten kellolukema ei leikkaudu pitkänkään nimen takia.
+            if (compact) versus(Modifier.alignByBaseline())
             values.forEach { (labelRes, value, alarm) ->
                 Text(
                     text = stringResource(labelRes, value),
@@ -806,6 +864,7 @@ private fun MatchRow(
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     maxLines = 1,
+                    modifier = if (compact) Modifier.alignByBaseline() else Modifier,
                 )
             }
         }

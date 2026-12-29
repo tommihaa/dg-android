@@ -190,6 +190,17 @@ kun kuori ei riittänyt nuolten heitonjälkeiseen kulkuun. Testattu koneella cur
 Pixelillä, nuolet heiton jälkeen ja `Undo Move`n jälkeen. Siirrot on pelattava kuten
 tallennuksessa (Verneri `ui` eli 21 ja 9).
 
+### Luettelo keksityillä otteluilla (29.12.2026)
+
+`Your turn` on usein tyhjä juuri silloin kun sen asettelua pitäisi katsoa. Debug-paketissa on
+esikatselu viidellä keksityllä ottelulla (`app/src/debug/.../TopScreenPreview.kt`). Se ei hae mitään
+eikä kirjoita kantaan, joten se on asettelun todennukseen kuoriproxyä kevyempi:
+
+```bash
+adb shell am start -n fi.tommi.dg/androidx.compose.ui.tooling.PreviewActivity \
+  --es composable fi.tommi.dg.app.ui.TopScreenPreviewKt.TopScreenPreview
+```
+
 ### Ruutu jota ei voi tilata: kuoriproxy (1.9.2026)
 
 **Ongelma on kirjattu monta kertaa eri muodoissa: osaa ruuduista ei voi järjestää.**

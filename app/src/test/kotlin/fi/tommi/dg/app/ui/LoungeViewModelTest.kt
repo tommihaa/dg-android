@@ -66,7 +66,29 @@ class LoungeViewModelTest {
         forms = sender,
         loungePathUpstream = upstream.also { it.value = path },
         io = dispatcher,
+        now = { kello },
     )
+
+    /** Testin oma kello, jotta hakuajan muutos on väitettävissä. */
+    private var kello = 1_000L
+
+    @Test
+    fun `hakuaika vaihtuu Refreshista ja joinin vastaussivusta`() = runTest(dispatcher) {
+        val malli = malli(RecordingFetcher { DgResponse.Ok(LOUNGE) })
+        advanceUntilIdle()
+        assertEquals(1_000L, (malli.state.value as LoungeUiState.Loaded).readAtEpochMillis)
+
+        kello = 2_000L
+        malli.refresh()
+        advanceUntilIdle()
+        assertEquals(2_000L, (malli.state.value as LoungeUiState.Loaded).readAtEpochMillis)
+
+        // Liittymisen vastaus on jo tuore lounge, joten sen hetki on rivin hetki.
+        kello = 3_000L
+        malli.join((malli.state.value as LoungeUiState.Loaded).page.invitations.single())
+        advanceUntilIdle()
+        assertEquals(3_000L, (malli.state.value as LoungeUiState.Loaded).readAtEpochMillis)
+    }
 
     @Test
     fun `polun saapuminen laukaisee haun ja sivu jasentyy`() {

@@ -5,7 +5,7 @@ package fi.tommi.dg.domain
  * luetut viestit arkistoon, `docs/ARVOT.md` › Kenelle).
  *
  * Viesti katoaa sivustolta lukuhetkellä, joten selaimessa luetun voi ottaa talteen vain
- * selaimessa. Käyttäjäskripti (`selain/dg-talteen.user.js`) tallentaa viestin kantavan sivun
+ * selaimessa. Käyttäjäskripti (`browser/dg-message-keeper.user.js`) tallentaa viestin kantavan sivun
  * sellaisenaan, ja sovellus jäsentää sen tuonnissa samoilla jäsentimillä kuin omat hakunsa.
  * Tämä tiedosto lukee vain kehyksen: sivun HTML jää tekstiksi, eikä tämä moduuli tiedä
  * HTML:stä mitään.

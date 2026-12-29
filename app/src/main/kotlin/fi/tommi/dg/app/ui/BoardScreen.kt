@@ -2644,6 +2644,7 @@ private fun ReminderList(
 
         if (!composing) return@Column
 
+        val dictate = rememberDictation { spoken -> onDraftChange(appendDictated(draft, spoken)) }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2662,7 +2663,9 @@ private fun ReminderList(
                     )
                 },
                 textStyle = MaterialTheme.typography.bodySmall,
-                maxLines = 2,
+                // Sanelu ja korkeus kuten merkin kentässä, ks. [MarkStrip].
+                maxLines = 5,
+                trailingIcon = dictate?.let { start -> { DictateButton(start, panelLook.accent) } },
                 colors = OutlinedTextFieldDefaults.colors(
                     // Värit annetaan käsin, koska tämä ruutu on laudan oma tumma
                     // paletti eikä teeman vaalea pinta. Ilman näitä kenttä piirtyisi
@@ -2932,6 +2935,7 @@ private fun MarkStrip(
     if (!marking) return
 
     val panelLook = LocalPanelLook.current
+    val dictate = rememberDictation { spoken -> onDraftChange(appendDictated(draft, spoken)) }
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -2951,7 +2955,10 @@ private fun MarkStrip(
                     )
                 },
                 textStyle = MaterialTheme.typography.bodySmall,
-                maxLines = 2,
+                // Saneltu perustelu on pidempi kuin kirjoitettu sana (24.12.2026). Kenttä kasvaa
+                // tekstin mukana, joten lyhyt sana vie saman korkeuden kuin ennen.
+                maxLines = 5,
+                trailingIcon = dictate?.let { start -> { DictateButton(start, panelLook.accent) } },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = LocalPanelLook.current.text,
                     unfocusedTextColor = LocalPanelLook.current.text,

@@ -240,8 +240,9 @@ class MainActivity : FragmentActivity() {
         // `SHORT_EDGES` (luettu androidx.activity 1.9.3:n tavukoodista 4.10.2026). Tässä
         // ollut oma `SHORT_EDGES`-asetus ajettiin sen jälkeen ja vaihtoi `ALWAYS`n takaisin
         // Android 15:ssä vanhentuneeseen arvoon, josta Play varoitti. Tämä on lupa eikä
-        // asettelu: lukuruudut väistävät loven yhä `safeDrawingPadding`illa, ja vain
-        // lautaruutu väistää pelkät palkit (`BoardScreen`, `docs/UI.md` › Lovi ja sivupalkki).
+        // asettelu: lukuruudut väistävät `Scaffold`in oletuksella vain palkit, joten puhelimen
+        // vaakatilassa reikä voi osua reunan tekstiin. Tommi jätti sen ennalleen 29.12.2026
+        // (`docs/UI.md` › Lovi ja sivupalkki).
 
         val container = (application as DgApplication).container
 

@@ -107,6 +107,17 @@ class HelpConsistencyTest {
     }
 
     @Test
+    fun saneluSanotaan() {
+        // 24.12.2026: ääni menee laitteen puhepalvelulle, joten manuaalin on sanottava se.
+        for (key in listOf("d_marks", "d_reminders")) {
+            assertMentions(
+                listOf(key),
+                listOf(strings.getValue("board_dictate"), "speech recognition", "send the sound to its provider"),
+            )
+        }
+    }
+
+    @Test
     fun tilinLuontiSanotaan() {
         // Tommin päätös 27.9.2026: tili luodaan sivustolla, ja manuaalin on sanottava se.
         // 1.10.2026 linkki Create Account -sivulle poistettiin (Play Consolen Data safety
@@ -384,22 +395,60 @@ class HelpConsistencyTest {
         // skriptin tiedostonimellä ja kansiolla, joten tiedoston on oltava siellä, ja sen
         // kahden napin nimet on luettava skriptistä eikä muistista.
         val one = answers("one_device")
-        assertMentions(listOf("one_device"), listOf(strings.getValue("messages_import_action"), "dg-talteen.user.js", "selain"))
+        assertMentions(listOf("one_device"), listOf(strings.getValue("messages_import_action"), "dg-message-keeper.user.js", "folder browser"))
         // Osoite on julkinen repo eikä tämä työrepo, joka on yksityinen (julkaisu 13.12.2026
         // löysi ohjeen osoittavan yksityiseen repoon, jota kukaan muu ei voi avata).
         assertTrue("one_device osoittaa yksityiseen repoon", "tommihaa/DGAndroid" !in one)
         assertTrue("one_device ei nimeä julkista repoa", "github.com/tommihaa/dg-android" in one)
         // Tahdistustyökalu on vain työrepossa, joten julkisessa repossa tämä ohitetaan.
         File("../tyokalut/julkinen.py").takeIf { it.exists() }?.readText()?.let { julkinen ->
-            assertTrue("selain/ ei ole julkisella pinnalla (tyokalut/julkinen.py)", "\"selain/\"" in julkinen)
+            assertTrue("browser/ ei ole julkisella pinnalla (tyokalut/julkinen.py)", "\"browser/\"" in julkinen)
         }
-        val script = File("../selain/dg-talteen.user.js")
-        assertTrue("selain/dg-talteen.user.js puuttuu", script.exists())
+        val script = File("../browser/dg-message-keeper.user.js")
+        assertTrue("browser/dg-message-keeper.user.js puuttuu", script.exists())
         val code = script.readText()
         listOf("Download", "Clear").forEach { nappi ->
             assertTrue("one_device nimeää napin $nappi", nappi in one)
             assertTrue("skriptissä ei ole nappia $nappi", "textContent = '$nappi'" in code)
         }
+        // Kuva on piirretty skriptin laatikosta 29.12.2026. Jos laatikon teksti muuttuu, niin
+        // kuva piirretään uudestaan (`tyokalut/ohjekuva.py`).
+        assertTrue("skriptin laatikon teksti ei ole kuvan teksti", "'Pages for DG Android: '" in code)
+        assertTrue("kuvan paikka puuttuu vastauksesta", "<annotation picture=\"browser_window\">" in one)
+        assertTrue("kuva puuttuu ruudulta", "R.drawable.help_browser_window" in helpScreen)
+    }
+
+    /**
+     * Napautuskuvan nappien nimet ovat vastauksessa ja kuvan kuvauksessa (29.12.2026). Kuvan
+     * piirtäjä on vain työrepossa, joten julkisessa repossa sen osa ohitetaan.
+     */
+    @Test
+    fun napautuskuvanNimetOvatVastauksessa() {
+        val names = listOf("Roll Dice", "Double", "Swap Dice", "Submit Move")
+        assertMentions(listOf("small_screen"), names)
+        val description = strings.getValue("help_picture_tap_spots")
+        val drawing = File("../tyokalut/ohjekuva_piirto.py").takeIf { it.exists() }?.readText()
+        names.forEach { name ->
+            assertTrue("kuvaus ei mainitse: $name", name in description)
+            assertTrue("kuvassa ei ole: $name", drawing == null || "\"$name\"" in drawing)
+        }
+    }
+
+    /**
+     * Android litistää merkkijonon oikean rivinvaihdon välilyönniksi, joten kappalejako tehdään
+     * merkinnällä `\n`. F.5, `about` ja `gestures` näkyivät siksi laitteella ilman jakoa
+     * (Tommi 29.12.2026: *"todella tiivistä tekstiä luettaviksi asennusohjeiksi"*). [strings]
+     * muuttaa merkinnän rivinvaihdoksi, joten tämä lukee tiedoston itse.
+     */
+    @Test
+    fun ohjeenKappalejakoSailyyLaitteella() {
+        val xml = File("src/main/res/values/strings.xml").readText()
+        val litistyvat = Regex("""<string name="(help_[a-z_0-9]+)"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(xml)
+            .filter { "\n" in it.groupValues[2] }
+            .map { it.groupValues[1] }
+            .toList()
+        assertTrue("Rivinvaihto katoaa laitteella, käytä merkintää \\n: $litistyvat", litistyvat.isEmpty())
     }
 
     @Test

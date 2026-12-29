@@ -55,7 +55,7 @@ class PageMessagesTest {
         val viestisivut = setOf(
             "chat_thread.html", "chat_thread_aakkoset.html", "chat_thread_long_quote.html",
             "chat_thread_says.html", "match_over_says.html", "inbox_quick_message.html",
-            "inbox_telegram.html",
+            "inbox_telegram.html", "match_over_reply_says.html",
         )
         val vaarat = pages.filter { it !in viestisivut }
             .filter { read(it) != PageMessages.Result.None }
@@ -137,6 +137,31 @@ class PageMessagesTest {
         assertEquals(MessageSource.QUICK_MESSAGE, start.message.source)
         assertEquals(null, start.replyToInbox)
         assertEquals(null, start.replyToChat)
+    }
+
+    @Test
+    fun `paattymissivun Reply to on pikaviesti pistetaulukon pelaajalle`() {
+        // Tommin selaimesta 29.12.2026: nämä kaksi sivua jäivät tuonnissa lukematta. Toisella
+        // sivulla on vastustajan chat ja toisella ei, eikä kumpikaan muuta omaa viestiä.
+        for (name in listOf("match_over_reply_says.html", "match_over_reply.html")) {
+            val sent = checkNotNull(
+                PageMessages.readSent(fixture(name), "/bg/sendmsg/91002", "ty gg", "pelaaja", 7L),
+            ) { name }
+            assertEquals("pelaaja", sent.message.sender)
+            assertEquals("vastapelaaja", sent.message.opponent)
+            assertEquals("ty gg", sent.message.body)
+            assertEquals(MessageSource.QUICK_MESSAGE, sent.message.source)
+            assertEquals(null, sent.message.matchId)
+            assertEquals(7L, sent.message.receivedAtEpochMillis)
+            assertEquals(null, sent.replyToChat)
+            assertEquals(null, sent.replyToInbox)
+        }
+    }
+
+    @Test
+    fun `paattymissivun Reply to ei arvaa saajaa`() {
+        // Tunnus jota pistetaulukossa ei ole.
+        assertEquals(null, PageMessages.readSent(fixture("match_over_reply.html"), "/bg/sendmsg/910", "x", "pelaaja", 7L))
     }
 
     @Test

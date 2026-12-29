@@ -732,7 +732,13 @@ private fun DeviceSection(
                         onChange = { on -> onMutedSoundsChange(if (on) mutedSounds - sound else mutedSounds + sound) },
                         enabled = enabled,
                         // Kuuntelu valitun laudan äänellä, koska noppa ja nappula seuraavat lautaa.
-                        onPlay = { silentNote = preview?.preview(sound, boardStyle) == false },
+                        // Ottelun äänen rivillä ei ole omaa nappia, koska sen vaihtoehdoilla on
+                        // kullakin omansa (Tommi 29.12.2026).
+                        onPlay = if (sound == WoodSound.MATCH) {
+                            null
+                        } else {
+                            { silentNote = preview?.preview(sound, boardStyle) == false }
+                        },
                         playDescription = stringResource(R.string.settings_sound_play_description, label),
                     )
                     if (sound == WoodSound.MATCH) {
@@ -743,6 +749,7 @@ private fun DeviceSection(
                                 matchSound = it
                                 themeStore.saveMatchSound(it)
                             },
+                            onPlay = { silentNote = preview?.preview(sound, boardStyle, it) == false },
                         )
                     }
                 }
@@ -1378,7 +1385,7 @@ private fun SoundToggle(
     checked: Boolean,
     onChange: (Boolean) -> Unit,
     enabled: Boolean,
-    /** Äänen kuuntelu rivin lopussa, tai null kun rivillä ei ole kuunneltavaa (eleet). */
+    /** Äänen kuuntelu rivin lopussa, tai null kun rivillä ei ole kuunneltavaa (eleet, ottelun ääni). */
     onPlay: (() -> Unit)? = null,
     playDescription: String? = null,
 ) {
@@ -1403,45 +1410,65 @@ private fun SoundToggle(
                 modifier = Modifier.padding(start = 12.dp),
             )
         }
-        if (onPlay != null) {
-            TextButton(
-                onClick = onPlay,
-                modifier = Modifier.semantics { if (playDescription != null) contentDescription = playDescription },
-            ) {
-                Text(stringResource(R.string.settings_sound_play))
-            }
-        }
+        if (onPlay != null) SoundPlayButton(onPlay, playDescription)
+    }
+}
+
+/** Äänen kuuntelu rivin lopussa. [description] kertoo ruudunlukijalle minkä äänen nappi soittaa. */
+@Composable
+private fun SoundPlayButton(onPlay: () -> Unit, description: String?) {
+    TextButton(
+        onClick = onPlay,
+        modifier = Modifier.semantics { if (description != null) contentDescription = description },
+    ) {
+        Text(stringResource(R.string.settings_sound_play))
     }
 }
 
 /**
- * Ottelun äänen neljä vaihtoehtoa `Sound for the next match` -ruudun alla, sisennettynä sen
+ * Ottelun äänen vaihtoehdot `Sound for the next match` -ruudun alla, sisennettynä sen
  * alle kuten ruudut kytkimen alle. Harmaat kun ääni ei soi, samalla perusteella kuin ruudut.
- * Kuuntelu kulkee rivin `Play`-napista, joka soittaa valitun.
+ * Jokaisella rivillä on oma `Play` (Tommin tilaus 29.12.2026), joka soittaa rivin äänen
+ * vaihtamatta valintaa, myös harmaalla rivillä. Ruudulla itsellään ei ole `Play`ta.
  */
 @Composable
-private fun MatchSoundChoices(selected: MatchSound, enabled: Boolean, onSelect: (MatchSound) -> Unit) {
+private fun MatchSoundChoices(
+    selected: MatchSound,
+    enabled: Boolean,
+    onSelect: (MatchSound) -> Unit,
+    onPlay: (MatchSound) -> Unit,
+) {
     MatchSound.entries.forEach { option ->
+        val label = stringResource(matchSoundLabel(option))
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 88.dp, end = 16.dp)
-                .selectable(
-                    selected = option == selected,
-                    onClick = { onSelect(option) },
-                    enabled = enabled,
-                    role = Role.RadioButton,
-                )
-                // Sama pystyväli kuin muilla valintariveillä, jotta rivi on sormen kokoinen.
-                .padding(vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 88.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RadioButton(selected = option == selected, onClick = null, enabled = enabled)
-            Text(
-                text = stringResource(matchSoundLabel(option)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                modifier = Modifier.padding(start = 12.dp),
+            // Valinta ja `Play` ovat eri kosketusalueet, kuten äänen ruudulla ([SoundToggle]).
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .selectable(
+                        selected = option == selected,
+                        onClick = { onSelect(option) },
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                    )
+                    // Sama pystyväli kuin muilla valintariveillä, jotta rivi on sormen kokoinen.
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = option == selected, onClick = null, enabled = enabled)
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
+            SoundPlayButton(
+                onPlay = { onPlay(option) },
+                description = stringResource(R.string.settings_sound_play_description, label),
             )
         }
     }
@@ -1451,6 +1478,11 @@ private fun matchSoundLabel(sound: MatchSound): Int = when (sound) {
     MatchSound.GONG -> R.string.settings_match_sound_gong
     MatchSound.WIND_CHIME -> R.string.settings_match_sound_wind_chime
     MatchSound.SCHOOL_BELL -> R.string.settings_match_sound_school_bell
+    MatchSound.BOXING_BELL -> R.string.settings_match_sound_boxing_bell
+    MatchSound.SHIP_BELL -> R.string.settings_match_sound_ship_bell
+    MatchSound.CUCKOO_ONE -> R.string.settings_match_sound_cuckoo_one
+    MatchSound.CUCKOO_THREE -> R.string.settings_match_sound_cuckoo_three
+    MatchSound.HARP -> R.string.settings_match_sound_harp
     MatchSound.RANDOM -> R.string.settings_match_sound_random
 }
 

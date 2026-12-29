@@ -103,11 +103,13 @@ interface AppThemeStore {
 
 /**
  * Mikä soi kun `Next` tai `Next Game` tuo seuraavan ottelun (`WoodSound.MATCH`). Gongi on
- * syntetisoitu, tuulikello ja koulukello ovat Wikimedia Commonsin public domain -äänityksiä
- * (`tyokalut/aanitykset.md`). [RANDOM] arpoo jokaiselle ottelulle, ei samaa kahdesti
+ * syntetisoitu ja muut ovat vapaita äänityksiä (`tyokalut/aanitykset.md`). Nyrkkeilykellosta
+ * harppuun Tommi valitsi kuuntelusivulta 29.12.2026. [RANDOM] arpoo jokaiselle ottelulle, ei samaa kahdesti
  * peräkkäin, samaan tapaan kuin odotusanimaation satunnainen.
  */
-enum class MatchSound { GONG, WIND_CHIME, SCHOOL_BELL, RANDOM }
+enum class MatchSound {
+    GONG, WIND_CHIME, SCHOOL_BELL, BOXING_BELL, SHIP_BELL, CUCKOO_ONE, CUCKOO_THREE, HARP, RANDOM
+}
 
 class SharedPrefsAppTheme(private val prefs: SharedPreferences) : AppThemeStore {
 

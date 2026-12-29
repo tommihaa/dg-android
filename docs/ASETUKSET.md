@@ -840,14 +840,27 @@ Ogg Vorbisiksi muunnettuina: `match_wind_chime.ogg` 37 kt ja `match_school_bell.
 Todennettu Pixelillä: valinnat näkyvät ruudun alla, ja `Wind chime` kirjoitti
 `match_sound`-avaimeen `WIND_CHIME`. **Äänen kuuleminen pelissä jää Tommille.**
 
+**`Play` myös neljällä vaihtoehdolla (Tommin tilaus 29.12.2026).** Ennen tätä vaihtoehdon kuuli
+vain valitsemalla sen ensin ja painamalla ruudun `Play`ta, eikä harmaata vaihtoehtoa kuullut
+lainkaan. Nyt jokaisen rivin `Play` soittaa rivin äänen vaihtamatta valintaa, myös harmaana.
+Ruudun oma `Play` poistettiin samalla (Tommi: *"koska äänille on oma Play"*). Uusi kuuntelu katkaisee edellisen, koska ottelun
+äänet soivat yli kaksi sekuntia ja vertailtavat äänet menisivät muuten päällekkäin.
+
+**Viisi ääntä lisää (Tommin tilaus ja valinta 29.12.2026).** Tommi: *"lisää soundeja tuohon
+haluaisin"*. Kuuntelusivulla oli seitsemän otetta kuudesta CC0-äänityksestä. Mukaan tulivat
+`Boxing bell`, `Ship's bell`, `Cuckoo clock, one call`, `Cuckoo clock, three calls` ja `Harp`.
+Kulho ja polkupyörän kello jäivät pois. Lähteet: `tyokalut/aanitykset.md`, otteet:
+`tyokalut/ottelunotteet.py`. Satunnainen valitsee nyt kahdeksasta, joten osa keskeneräisistä
+otteluista vaihtoi ääntä kerran. Kolmella laudalla yhdistelmiä on 24. Testi
+`laudallaJaAanellaOnKaikkiYhdistelmat` todentaa ne 2 001 peräkkäisestä ottelun numerosta.
+
 **Satunnainen on ottelun oma ääni (Tommin valinta 10.12.2026).** Tommin ajatus: ottelukohtainen
 lauta ja ottelun ääni yhdessä tunnistavat ottelun ilman vastustajan nimeä. Kolmesta tulkinnasta
 (oma ääni ottelulle, ääni seuraa lautaa, oma ääni vastustajalle) Tommi valitsi ensimmäisen.
 `A different one each match` laskee äänen ottelun numerosta kuten `boardForMatch` laudan, eikä
 arvo sitä soittohetkellä, joten sama ottelu soi aina samalla äänellä. Numero sekoitetaan eri
 tavalla kuin laudassa (`match-sound:`-etuliite), jotta ääni ei seuraa lautaa. Oletusjoukon
-kolmella laudalla yhdistelmiä on yhdeksän, ja testi `laudallaJaAanellaOnYhdeksanYhdistelmaa`
-todentaa ne 201 peräkkäisestä ottelun numerosta. Asetusruudun `Play` ei tunne ottelua, joten se
+kolmella laudalla yhdistelmiä oli silloin yhdeksän (29.12.2026 alkaen 24). Asetusruudun `Play` ei tunne ottelua, joten se
 arpoo kuten ennen. **Luettelosta avattu ottelu alkaa yhä hiljaa** (Tommin valinta samana päivänä):
 ääni soi vain kun `Next` tai `Next Game` tuo ottelun, joten tunnistus toimii Next-kulussa.
 

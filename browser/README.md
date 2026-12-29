@@ -11,9 +11,12 @@ page as the browser received it, and the importing app parses it with its own pa
 ## Install
 
 1. Install a userscript manager in the browser, such as Tampermonkey or Violentmonkey.
-2. Open `dg-talteen.user.js` (the raw file) and let the manager install it.
+2. With Tampermonkey in Chrome and browsers built on it, right-click its icon, choose
+   **Manage Extension** and turn on **Allow User Scripts**. The script does not run without it.
+3. Open `dg-message-keeper.user.js` (the raw file) and let the manager install it.
 
-A box in the bottom right corner of DailyGammon pages shows how many pages are kept.
+After the first message, a box in the bottom right corner of DailyGammon pages shows how
+many pages are kept.
 **Download** saves them to `dg-pages-<date>.json`. **Clear** deletes the browser's copies;
 use it after the file has been imported.
 

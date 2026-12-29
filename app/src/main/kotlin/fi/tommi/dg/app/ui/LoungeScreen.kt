@@ -167,7 +167,12 @@ fun LoungeScreen(
         topBar = {
             TopAppBar(
                 colors = dgTopAppBarColors(),
-                title = { Text(stringResource(R.string.lounge_title)) },
+                title = {
+                    TitleWithRefreshed(
+                        title = stringResource(R.string.lounge_title),
+                        readAtEpochMillis = (state as? LoungeUiState.Loaded)?.readAtEpochMillis,
+                    )
+                },
                 actions = {
                     // NoPath-tilassa ei ole mitään haettavaa, joten nappi on poissa eikä
                     // harmaana.
@@ -209,6 +214,7 @@ fun LoungeScreen(
                 is LoungeUiState.Loaded -> CompositionLocalProvider(LocalListPull provides onRefresh) {
                     LoungeContent(
                         page = state.page,
+                        readAtEpochMillis = state.readAtEpochMillis,
                         join = join,
                         signup = signup,
                         refreshing = state.refreshing,
@@ -679,6 +685,7 @@ private fun JoinConfirmDialog(
 @Composable
 private fun LoungeContent(
     page: LoungePage,
+    readAtEpochMillis: Long,
     join: JoinUiState,
     signup: SignupUiState,
     refreshing: Boolean,
@@ -697,6 +704,7 @@ private fun LoungeContent(
     hallSection: LazyListScope.() -> Unit,
 ) {
     val sending = join is JoinUiState.Joining || signup is SignupUiState.Sending
+    val refreshedAbove = refreshedInTopBar()
     Column(modifier = Modifier.fillMaxSize()) {
         ProgressSlot(active = refreshing || sending)
 
@@ -706,6 +714,9 @@ private fun LoungeContent(
         SignupResultNotice(signup = signup, onDismiss = onDismissSignupResult)
 
         DgLazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
+            // Loungen oman sivun hetki. Players ja Tournament Hall luetaan omina sivuinaan,
+            // joten niiden rivit voivat olla tätä vanhempia tai uudempia (App Help sanoo sen).
+            if (!refreshedAbove) item { RefreshedLine(readAtEpochMillis, Modifier.padding(top = 8.dp)) }
             // Sivuston kokonaislistat ensin, koska ne olivat linkkirivinä listojen yllä
             // ennen jaksoja (21.9.2026 päivällä, syy `docs/UI.md`) ja järjestys säilyi.
             playersSection()
