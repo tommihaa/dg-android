@@ -109,7 +109,8 @@ class HelpConsistencyTest {
     @Test
     fun saneluSanotaan() {
         // 24.12.2026: ääni menee laitteen puhepalvelulle, joten manuaalin on sanottava se.
-        for (key in listOf("d_marks", "d_reminders")) {
+        // 30.12.2026: jokaisen kentän kohdalla jossa mikrofoni on, myös viesteissä.
+        for (key in listOf("d_marks", "d_reminders", "reply", "forum", "report")) {
             assertMentions(
                 listOf(key),
                 listOf(strings.getValue("board_dictate"), "speech recognition", "send the sound to its provider"),

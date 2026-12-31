@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import fi.tommi.dg.app.R
 
 /**
@@ -25,13 +26,14 @@ import fi.tommi.dg.app.R
  *
  * Hetki on onnistuneen haun eikä yrityksen: jos päivitys kaatuu ja vanha lista jää ruudulle,
  * myös vanha hetki jää. Sana on sama kuin napissa `Refresh`; `Updated` voisi Forumissa tarkoittaa
- * viimeisintä viestiä. Ajan muoto on sama kuin Tournamentsin rivillä ([SeenAt]).
+ * viimeisintä viestiä. Ajan muoto on sama kuin Tournamentsin rivillä ([SeenAt]): tänään pelkkä
+ * kellonaika, vanhempi päivän kanssa.
  */
 @Composable
 internal fun RefreshedLine(readAtEpochMillis: Long, modifier: Modifier = Modifier) {
     SelectionContainer {
         Text(
-            text = stringResource(R.string.refreshed_at, SeenAt.format(readAtEpochMillis)),
+            text = stringResource(R.string.refreshed_at, SeenAt.format(readAtEpochMillis, rememberToday())),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
@@ -53,13 +55,13 @@ internal fun refreshedInTopBar(): Boolean =
 @Composable
 internal fun TitleWithRefreshed(title: String, readAtEpochMillis: Long?) {
     if (readAtEpochMillis == null || !refreshedInTopBar()) {
-        Text(title)
+        FittingText(title, minSize = 14.sp, modifier = Modifier.padding(end = 8.dp))
         return
     }
     Row {
         Text(title, modifier = Modifier.alignByBaseline())
         Text(
-            text = stringResource(R.string.refreshed_at, SeenAt.format(readAtEpochMillis)),
+            text = stringResource(R.string.refreshed_at, SeenAt.format(readAtEpochMillis, rememberToday())),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,

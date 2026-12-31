@@ -18,8 +18,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
@@ -32,6 +32,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import fi.tommi.dg.app.ui.MarksViewModel
+import fi.tommi.dg.app.ui.ScreenFadeGate
+import fi.tommi.dg.app.ui.fadingComposable
 import kotlinx.coroutines.delay
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -60,7 +63,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import fi.tommi.dg.app.session.SettingsTransfer
@@ -135,6 +137,10 @@ import fi.tommi.dg.app.session.Gesture
 import fi.tommi.dg.app.session.activeGestures
 import fi.tommi.dg.app.session.gesturesNamed
 import fi.tommi.dg.app.ui.LocalPlayerMenu
+import fi.tommi.dg.app.ui.LocalSavedMessages
+import fi.tommi.dg.app.ui.SavedMessages
+import fi.tommi.dg.app.ui.SavedMessagesDialog
+import fi.tommi.dg.app.ui.conversationKey
 import fi.tommi.dg.app.ui.PlayerMenuActions
 import fi.tommi.dg.app.ui.woodSoundsNamed
 import fi.tommi.dg.app.ui.MESSAGES_ROUTE
@@ -161,6 +167,7 @@ import fi.tommi.dg.app.ui.TopViewModel
 import fi.tommi.dg.domain.MatchId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -431,6 +438,17 @@ class MainActivity : FragmentActivity() {
                     val archivedNames by remember(menuAccount) {
                         container.messages.observeOpponents(menuAccount)
                     }.collectAsStateWithLifecycle(emptyList())
+                    // Arkisto pelaajittain laudan ja luettelon viestikuplaan (30.12.2026,
+                    // `SavedMessages.kt`). Sama ryhmittely kuin Inboxissa, joten luvut ovat samat.
+                    val conversations by remember(menuAccount) {
+                        container.messages.observeAll(menuAccount)
+                            .map { all -> all.groupBy { it.conversationKey() } }
+                            .flowOn(Dispatchers.Default)
+                    }.collectAsStateWithLifecycle(emptyMap())
+                    var shownConversation by rememberSaveable { mutableStateOf<String?>(null) }
+                    val savedMessages = remember(conversations, menuAccount) {
+                        SavedMessages(conversations, self = menuAccount) { shownConversation = it }
+                    }
                     // Dialogin kenttä ilmoittaa itse, koska dialogi on oma ikkunansa (`LocalReportTyping`).
                     var dialogFieldFocused by remember { mutableStateOf(false) }
                     val reportTyping: (Boolean) -> Unit = remember { { dialogFieldFocused = it } }
@@ -550,7 +568,17 @@ class MainActivity : FragmentActivity() {
                         LocalReportTyping provides reportTyping,
                         LocalScrollToTop provides scrollToTopTick,
                         LocalPlayerMenu provides playerMenu,
+                        LocalSavedMessages provides savedMessages,
                     ) {
+                    // Ikkuna on ruutujen yläpuolella eikä lautaruudussa, koska sama kupla on
+                    // laudalla ja luettelossa. Keskustelu josta viimeinenkin viesti poistui
+                    // sulkee ikkunan.
+                    shownConversation?.let { name ->
+                        val shown = savedMessages.with(name)
+                        if (shown.isNotEmpty()) {
+                            SavedMessagesDialog(name, shown, onDismiss = { shownConversation = null })
+                        }
+                    }
                     Column(
                         modifier = Modifier.fillMaxSize().dgScreenBackground(),
                     ) {
@@ -564,6 +592,13 @@ class MainActivity : FragmentActivity() {
                                     else if (Gesture.TAP_TAB_TOP in activeGestures(gesturesOn, gesturesOff)) scrollToTopTick++
                                 },
                             )
+                        }
+                        // Häivytys ilman välikuvia, ks. `fadingComposable`. Pyyhkäisyn suunta
+                        // unohdetaan kun poistutaan välilehdiltä, jotta paluu sieltä häivyy.
+                        val fadeGate = remember { ScreenFadeGate() }
+                        val slides = { swipeStep != 0 }
+                        LaunchedEffect(entry?.id) {
+                            if (tabFor(entry?.destination?.route) == null) swipeStep = 0
                         }
                         val swipeFrom = tabFor(entry?.destination?.route)
                             ?.takeIf { !onBoard && !onPage && !onSettings && !onMarks }
@@ -602,26 +637,27 @@ class MainActivity : FragmentActivity() {
                             } else Modifier
                         ),
                         // Pyyhkäisyn tuoma välilehti liukuu esiin sormen suunnasta. Muut
-                        // siirtymät pitävät NavHostin oletushäivytyksen, myös napautus.
+                        // siirtymät häivyttää `fadingComposable` ilman välikuvia, joten NavHost
+                        // itse vaihtaa ruudun heti (30.12.2026).
                         enterTransition = {
                             if (swipeStep != 0 && tabFor(initialState.destination.route) != null &&
                                 tabFor(targetState.destination.route) != null
                             ) {
                                 slideInHorizontally(tween(DgTabSlideMillis)) { w -> w * swipeStep }
-                            } else fadeIn(tween(NavFadeMillis))
+                            } else EnterTransition.None
                         },
                         exitTransition = {
                             if (swipeStep != 0 && tabFor(initialState.destination.route) != null &&
                                 tabFor(targetState.destination.route) != null
                             ) {
                                 slideOutHorizontally(tween(DgTabSlideMillis)) { w -> -w * swipeStep }
-                            } else fadeOut(tween(NavFadeMillis))
+                            } else ExitTransition.None
                         },
                         // Paluu ei koskaan liu'u, vaikka edellinen vaihto olisi ollut pyyhkäisy.
-                        popEnterTransition = { fadeIn(tween(NavFadeMillis)) },
-                        popExitTransition = { fadeOut(tween(NavFadeMillis)) },
+                        popEnterTransition = { EnterTransition.None },
+                        popExitTransition = { ExitTransition.None },
                     ) {
-                        composable(TOP_ROUTE) {
+                        fadingComposable(TOP_ROUTE, fadeGate, slides) {
                             val state by topModel.state.collectAsStateWithLifecycle()
                             // Auki oleva segmentti on reitin tilaa eikä näkymämallin:
                             // se on valinta ruudulla, ei mitään mitä sivustolta luetaan.
@@ -795,14 +831,14 @@ class MainActivity : FragmentActivity() {
 
                         // Muutosloki versioriviltä (29.11.2026): kiinteä teksti assetsista,
                         // ei verkkoa eikä näkymämallia.
-                        composable(CHANGES_ROUTE) {
+                        fadingComposable(CHANGES_ROUTE, fadeGate, slides) {
                             ChangesScreen(onBack = { navController.popBackStack() })
                         }
 
                         // App Help laudan päältä (4.12.2026): ahtaan näytön ilmoitus avaa sen
                         // jakson auki, ja paluu vie laudalle. Ruudun nimen linkit vievät
                         // välilehdelle tai asetuksiin kuten Infon App Helpissä.
-                        composable(HELP_ROUTE) {
+                        fadingComposable(HELP_ROUTE, fadeGate, slides) {
                             HelpScreen(
                                 onBack = { navController.popBackStack() },
                                 initialQuestion = R.string.help_q_small_screen,
@@ -817,7 +853,7 @@ class MainActivity : FragmentActivity() {
                             )
                         }
 
-                        composable(MARKS_ROUTE) {
+                        fadingComposable(MARKS_ROUTE, fadeGate, slides) {
                             // Lista luetaan kannasta suoraan ilman näkymämallia, kuten
                             // jono ja ottelumuisti otteluluettelossa: ruudulla ei ole
                             // tilaa jota pitäisi hakea tai säilyttää, vain kaksi virtaa
@@ -827,7 +863,38 @@ class MainActivity : FragmentActivity() {
                             val remembered by remember { container.matchMemory.observeAll() }
                                 .collectAsStateWithLifecycle(initialValue = emptyMap())
                             val scope = rememberCoroutineScope()
+                            // `Share .sgf` tarvitsee verkkoa ja tilan, joten se on mallissa
+                            // (30.12.2026). Lista itse luetaan yhä kannasta suoraan.
+                            val marksModel: MarksViewModel = viewModel(
+                                factory = MarksViewModel.Factory(
+                                    pages = container.pages,
+                                    marks = container.marks,
+                                    self = { container.credentials.get()?.login },
+                                    ownProfilePath = {
+                                        (topModel.state.value as? TopUiState.Loaded)?.page?.user?.profilePath
+                                    },
+                                ),
+                            )
+                            val share by marksModel.share.collectAsStateWithLifecycle()
+                            val context = LocalContext.current
+                            val chooserTitle = stringResource(R.string.page_export_chooser)
+                            LaunchedEffect(share) {
+                                val ready = share?.state as? ExportUiState.Ready ?: return@LaunchedEffect
+                                MatchExportShare.share(context, ready.fileName, ready.text, chooserTitle)
+                                marksModel.shareConsumed()
+                            }
                             MarksScreen(
+                                share = share,
+                                onShare = marksModel::share,
+                                // Sama lauta kuin ottelua pelatessa, myös arvottuna.
+                                styleOf = { id ->
+                                    if (container.boardShuffle.on()) {
+                                        fi.tommi.dg.app.session.boardForMatch(id.value, container.boardShuffle.pool())
+                                    } else {
+                                        container.boardStyle.get()
+                                    }
+                                },
+                                siteSettings = container.siteSettings.get(),
                                 marks = marks,
                                 remembered = remembered,
                                 onRemove = { id -> scope.launch { container.marks.remove(id) } },
@@ -836,7 +903,7 @@ class MainActivity : FragmentActivity() {
                             )
                         }
 
-                        composable(MESSAGES_ROUTE) {
+                        fadingComposable(MESSAGES_ROUTE, fadeGate, slides) {
                             // Jonon polku luetaan Top Pagen omasta linkistä ja annetaan
                             // suoraan, ei reitin yli. Reitti vaatisi koodauksen ja purun, ja
                             // tämä on kuluttava osoite: väärin purettu polku ei tuottaisi
@@ -1138,7 +1205,7 @@ class MainActivity : FragmentActivity() {
                             )
                         }
 
-                        composable(LOUNGE_ROUTE) {
+                        fadingComposable(LOUNGE_ROUTE, fadeGate, slides) {
                             // Loungen polku Top Pagen navigointipalkista, virtana samasta
                             // syystä kuin jonon polku yllä: kertakuva olisi väärä nolla
                             // ennen luettelon latautumista.
@@ -1219,7 +1286,7 @@ class MainActivity : FragmentActivity() {
                             )
                         }
 
-                        composable(DISCUSSION_ROUTE) {
+                        fadingComposable(DISCUSSION_ROUTE, fadeGate, slides) {
                             val forumPathUpstream = remember(topModel) {
                                 topModel.state.map {
                                     (it as? TopUiState.Loaded)?.page?.forumPath
@@ -1306,7 +1373,7 @@ class MainActivity : FragmentActivity() {
                          * Valinta on `rememberSaveable`issa, jotta se säilyy sekä
                          * välilehtien vaihdon (`restoreState`) että prosessin tapon yli.
                          */
-                        composable(INFO_ROUTE) {
+                        fadingComposable(INFO_ROUTE, fadeGate, slides) {
                             var openSection by rememberSaveable {
                                 mutableStateOf<InfoSection?>(null)
                             }
@@ -1460,7 +1527,7 @@ class MainActivity : FragmentActivity() {
                          * otteluluettelosta. Palkkia ei piirretä samoin kuin laudalla, ja
                          * `onBack` on siksi `popBackStack` eikä valinnan nollaus.
                          */
-                        composable(SETTINGS_ROUTE) {
+                        fadingComposable(SETTINGS_ROUTE, fadeGate, slides) {
                             // Näkymämalli on reitin tasolla eikä activityn: asetusruutu
                             // haetaan silloin kun se avataan, eikä se ole tilaa jota
                             // otteluluettelo tarvitsisi. Poistuminen vapauttaa sen.
@@ -1799,7 +1866,9 @@ class MainActivity : FragmentActivity() {
                          * palkkia ei piirretä ja paluu on järjestelmän ele tai otsikon
                          * oma nappi.
                          */
-                        composable(
+                        fadingComposable(
+                            gate = fadeGate,
+                            slides = slides,
                             route = PageRoute.PATTERN,
                             arguments = listOf(
                                 navArgument(PageRoute.ARG_PATH) { type = NavType.StringType },
@@ -1902,7 +1971,9 @@ class MainActivity : FragmentActivity() {
                             )
                         }
 
-                        composable(
+                        fadingComposable(
+                            gate = fadeGate,
+                            slides = slides,
                             route = BoardRoute.PATTERN,
                             arguments = listOf(
                                 navArgument(BoardRoute.ARG_PATH) { type = NavType.StringType },
@@ -2327,9 +2398,6 @@ private var splashAnchoredToProcess = false
 
 /** Välilehden liukuman kesto pyyhkäisyssä. */
 private const val DgTabSlideMillis = 300
-
-/** NavHostin oletushäivytyksen kesto, kirjoitettu auki koska siirtymät annetaan nyt itse. */
-private const val NavFadeMillis = 700
 
 /** Kuinka kauan Connection drops -rivi näkyy Infossa viimeisimmän katkon jälkeen. */
 private const val DROPS_VISIBLE_MILLIS = 30L * 24 * 60 * 60 * 1000

@@ -120,9 +120,13 @@ object TopPageParser {
             id = MatchId(matchId),
             eventName = eventLink?.text() ?: cells.getOrNull(anchorIndex)?.text().orEmpty(),
             eventId = eventLink?.let { SiteIds.eventId(it.attr("href")) },
+            // Polut rivin pitkän painalluksen valikolle (`PlayerMenu.kt`). Ne puuttuivat
+            // 31.12.2026 asti, joten valikko näytti vain arkistoidut viestit.
+            eventPath = eventLink?.attr("href")?.takeIf { it.isNotBlank() },
             opponent = PlayerRef(
                 name = opponentLink?.text()?.takeIf { it.isNotBlank() },
                 userId = opponentLink?.let { SiteIds.userId(it.attr("href")) },
+                profilePath = opponentLink?.attr("href")?.takeIf { it.isNotBlank() },
             ),
             myTurn = myTurn,
             graceText = cells.textAt(anchorIndex + 1),

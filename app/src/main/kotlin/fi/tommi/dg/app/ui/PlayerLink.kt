@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -51,6 +52,17 @@ internal fun Modifier.playerLink(name: String?, userId: String? = null, profileP
     val open = playerOpener() ?: return this
     return this.clickable { open(path) }
 }
+
+/**
+ * Rivin oma teksti nimilinkin vieressä: tähän osuva napautus kuuluu riville eikä nimelle.
+ *
+ * Compose laajentaa pienen linkin kosketusalueen 48 dp:n kokoiseksi, joten nimen linkki ulottui
+ * yläpuolisen otsikon päälle ja ketjun otsikon napautus avasi aloittajan profiilin (tabletti
+ * 31.12.2026). Laajennettu osuma väistää suoraa osumaa, ja tyhjä syötteen lukija riittää
+ * suoraksi osumaksi. Se ei kuluta tapahtumaa, joten rivin napautus ja pitkä painallus toimivat.
+ * Nimen oma alue säilyy laajennettuna kaikkialla missä ei ole muuta tekstiä.
+ */
+internal fun Modifier.rowTouchArea(): Modifier = this.pointerInput(Unit) {}
 
 /**
  * [text], jossa nimen viimeinen esiintymä on [color]issa ja linkki profiiliin [path]illa.

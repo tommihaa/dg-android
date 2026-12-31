@@ -504,14 +504,15 @@ private fun BackupLine(
     onSetUp: () -> Unit,
     onBackupNow: () -> Unit,
 ) {
+    val today = rememberToday()
     val text = when (backup) {
         BackupUiState.Off -> stringResource(R.string.backup_off)
         is BackupUiState.On -> backup.lastSaved
-            ?.let { stringResource(R.string.backup_saved, BackupStatus.format(it)) }
+            ?.let { stringResource(R.string.backup_saved, BackupStatus.format(it, today)) }
             ?: stringResource(R.string.backup_on_not_yet)
 
         is BackupUiState.Failed -> backup.lastSaved
-            ?.let { stringResource(R.string.backup_failed_saved, BackupStatus.format(it)) }
+            ?.let { stringResource(R.string.backup_failed_saved, BackupStatus.format(it, today)) }
             ?: stringResource(R.string.backup_failed)
     }
     Row(
@@ -519,12 +520,14 @@ private fun BackupLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        SelectionContainer {
+        // Paino on kääreessä eikä tekstissä (30.12.2026): `SelectionContainer` on rivin oma
+        // lapsi, joten sen sisällä paino ei vaikuttanut. Teksti vei leveyden ensin, ja
+        // `Save now` katkesi kahdelle riville.
+        SelectionContainer(modifier = Modifier.weight(1f)) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f, fill = false),
             )
         }
         when (backup) {
@@ -757,7 +760,8 @@ private fun ConversationRow(
                 modifier = Modifier.width(LIST_DATE_WIDTH),
             )
         }
-        val body = newest.body.trimEnd()
+        // Uusi viesti näytetään kokonaan lainauksineen, muista riveistä pelkkä oma sanottava.
+        val body = if (fresh) newest.body.trimEnd() else previewBody(newest.body)
         val text = if (newest.isOwn()) stringResource(R.string.messages_list_you, body) else body
         // Uusi viesti kokonaan, muut yhtenä rivinä tunnistamista varten.
         if (fresh) {
@@ -883,6 +887,13 @@ internal fun inboxRankTiers(counts: Collection<Int>): (Int) -> Int {
     }
     return { count -> tiers[count] ?: inboxCountTier(count) }
 }
+
+/**
+ * Viestin esikatselu yhdelle riville: lainausrivit pois (30.12.2026). Vastaus alkaa usein
+ * lainauksella, ja yhden rivin esikatselu näytti silloin vain sen mitä toinen oli sanonut.
+ * Pelkkä lainaus näytetään sellaisenaan, koska tyhjä rivi näyttäisi tyhjältä viestiltä.
+ */
+internal fun previewBody(body: String): String = ownPart(body).ifEmpty { body.trimEnd() }
 
 /** Pelaajarivin päiväyssarake, pisimmän muodon (`24 Sep 2025`) levyinen. */
 private val LIST_DATE_WIDTH = 76.dp
@@ -1045,7 +1056,7 @@ private fun TrashRow(group: TrashGroup, onRestore: () -> Unit) {
             // viestiä keskustelun joukosta.
             if (group.conversation == null) {
                 Text(
-                    text = first.body.trimEnd().replace('\n', ' '),
+                    text = previewBody(first.body).replace('\n', ' '),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -1417,16 +1428,9 @@ private fun ReplyField(
             label = { Text(stringResource(R.string.messages_reply_label)) },
             // Clear kentän sisällä kuten hakukentissä (Tommin tilaus 6.12.2026), näkyvissä
             // vain kun pyyhittävää on. Pyyhkiminen on luonnoksen muokkausta eikä teko, joten
-            // vahvistusta ei kysytä: sama `draftChanged` kuin näppäimistöllä.
-            trailingIcon = if (draft.isNotEmpty() && !sending) {
-                {
-                    TextButton(onClick = { onDraftChange("") }) {
-                        Text(stringResource(R.string.messages_reply_clear))
-                    }
-                }
-            } else {
-                null
-            },
+            // vahvistusta ei kysytä: sama `draftChanged` kuin näppäimistöllä. Sanelu sen alla
+            // (30.12.2026), ks. [clearAndDictate].
+            trailingIcon = clearAndDictate(draft, enabled = !sending, onDraftChange = onDraftChange),
             // Laskuri kertoo pituuden muttei lupaa rajaa, koska rajaa ei enää ole. Se on silti
             // hyödyllinen: sivusto rivittää 80 merkin kohdalta, joten luku kertoo suunnilleen
             // kuinka monelle riville viesti perillä hajoaa. Lainaus lasketaan mukaan, koska
@@ -1726,7 +1730,7 @@ private fun BubbleMenu(message: Message, onDelete: () -> Unit) {
 }
 
 /** Kuplan enimmäisleveys rivin leveydestä. */
-private const val BUBBLE_MAX_FRACTION = 0.8f
+internal const val BUBBLE_MAX_FRACTION = 0.8f
 
 /**
  * Oma viesti: keskustelukumppani on eri kuin lähettäjä. Sama sääntö jolla rivi näyttää

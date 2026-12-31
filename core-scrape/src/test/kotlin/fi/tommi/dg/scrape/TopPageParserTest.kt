@@ -65,6 +65,14 @@ class TopPageParserTest {
     }
 
     @Test
+    fun `rivin turnaus- ja profiililinkki luetaan sellaisenaan`() {
+        // Rivin pitkän painalluksen valikko tarvitsee molemmat polut (31.12.2026).
+        assertEquals("/bg/event/900001", page.matches.first().eventPath)
+        assertEquals("/bg/user/91001", page.matches.first().opponent.profilePath)
+        assertTrue(page.matches.all { it.eventPath != null && it.opponent.profilePath != null })
+    }
+
+    @Test
     fun `vuoro luetaan taulukon captionista`() {
         assertTrue(page.matches.all { it.myTurn == true })
     }

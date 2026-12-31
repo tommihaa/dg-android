@@ -11,8 +11,18 @@ import androidx.compose.ui.platform.LocalConfiguration
  *
  * [compact] tiivistää laitteen omat rivit yhdelle riville ja ottelun kahdelle. [switchInBar]
  * siirtää `Your turn` / `Tournaments` -valitsimen yläpalkkiin, ja se vaatii lisäksi leveyttä.
+ *
+ * **Pystyssä ottelut ovat ensin** ([matchesFirst], Tommin valinta 30.12.2026): laitteen omat
+ * rivit ovat luettelon alla ja lajittelu on linkki `Refreshed`-rivillä. [pinnedFooter] pitää
+ * laitteen rivit kiinni ruudun alareunassa. Matalassa ikkunassa ja suurella tekstillä ne ovat
+ * luettelon lopussa, koska kiinteä osa söisi silloin ottelut (10.8.2026, `MatchList`).
  */
-internal data class TopLayout(val compact: Boolean, val switchInBar: Boolean)
+internal data class TopLayout(
+    val compact: Boolean,
+    val switchInBar: Boolean,
+    val matchesFirst: Boolean = false,
+    val pinnedFooter: Boolean = false,
+)
 
 /** Alle tämän korkuinen ikkuna on matala. Androidin oma compact height -raja, puhelin vaakana. */
 private const val COMPACT_HEIGHT_DP = 480
@@ -23,6 +33,9 @@ private const val COMPACT_HEIGHT_DP = 480
  */
 private const val SWITCH_IN_BAR_WIDTH_DP = 800
 
+/** Korkeus jolla kiinteä alaosa jättää luettelolle tilaa. Suurempi teksti nostaa rajaa. */
+private const val PINNED_FOOTER_HEIGHT_DP = 600
+
 internal fun topLayout(
     landscape: Boolean,
     widthDp: Int,
@@ -30,9 +43,12 @@ internal fun topLayout(
     fontScale: Float,
 ): TopLayout {
     val compact = landscape && heightDp < COMPACT_HEIGHT_DP
+    val textScale = fontScale.coerceAtLeast(1f)
     return TopLayout(
         compact = compact,
-        switchInBar = compact && widthDp >= SWITCH_IN_BAR_WIDTH_DP * fontScale.coerceAtLeast(1f),
+        switchInBar = compact && widthDp >= SWITCH_IN_BAR_WIDTH_DP * textScale,
+        matchesFirst = !landscape,
+        pinnedFooter = !landscape && heightDp >= PINNED_FOOTER_HEIGHT_DP * textScale,
     )
 }
 

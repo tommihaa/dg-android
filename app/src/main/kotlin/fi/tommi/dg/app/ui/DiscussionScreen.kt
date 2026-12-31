@@ -458,7 +458,7 @@ private fun ThreadList(
  * rivi piilotettujen näkymässä ja kuukausiarkiston rivit.
  */
 @Composable
-private fun ThreadRow(
+internal fun ThreadRow(
     thread: ForumThread,
     onOpen: () -> Unit,
     onHide: (() -> Unit)? = null,
@@ -500,7 +500,10 @@ private fun ThreadRowText(thread: ForumThread, modifier: Modifier) {
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth().rowTouchArea(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (thread.isNew) {
                 // Sivuston oma lukemattoman merkki, sivuston omalla sanalla.
                 Text(
@@ -810,6 +813,13 @@ private fun ComposeForm(
                 minLines = 6,
                 maxLines = 14,
                 label = { Text(stringResource(R.string.discussion_comment_label)) },
+                // Sanelu (30.12.2026). Otsikossa sitä ei ole, koska sivun raja on 80 merkkiä.
+                trailingIcon = clearAndDictate(
+                    draft = draftComment,
+                    enabled = !sending,
+                    clearable = false,
+                    onDraftChange = onDraftCommentChange,
+                ),
             )
             // Sivun omat napit sivun järjestyksessä ja sanoin: `Preview` ja `Create New Thread`
             // tai `Submit Comment`. Lähetysnapin sana on sama kuin vahvistusdialogissa (Tommin

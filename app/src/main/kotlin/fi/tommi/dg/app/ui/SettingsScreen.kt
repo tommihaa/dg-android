@@ -2,7 +2,9 @@ package fi.tommi.dg.app.ui
 
 import android.content.Intent
 import androidx.annotation.StringRes
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -53,6 +55,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -651,6 +654,24 @@ private fun DeviceSection(
                 modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
             )
         }
+        // **Haku laiteasetuksista** (30.12.2026, `docs/UI.md` › *Haku asetuksiin*). Osumat
+        // korvaavat ryhmät haun ajaksi. Napautus tyhjentää haun, avaa kiinni olevan ryhmän ja
+        // nimeää kohteen, ja asetus vierittää itsensä esiin ([settingAnchor]).
+        var query by rememberSaveable { mutableStateOf("") }
+        var target by remember { mutableStateOf<SettingTarget?>(null) }
+        SettingsSearchField(query, onQueryChange = { query = it })
+        if (query.isNotBlank()) {
+            val focus = LocalFocusManager.current
+            SettingsSearchResults(query) { hit ->
+                // Kenttä jäisi muuten kohdistetuksi ja näppäimistö asetuksen päälle.
+                focus.clearFocus()
+                query = ""
+                if (hit.target in folds) onToggleFold(hit.target)
+                target = SettingTarget(hit.target, hit.label, (target?.jump ?: 0) + 1)
+            }
+            return@Column
+        }
+        CompositionLocalProvider(LocalSettingTarget provides target) {
         // Teema ylimpänä, koska se kirjoittaa alempia valintoja: lauta ja ilmaisimen
         // viimeistely vaihtuvat sen mukana ja jäävät sen jälkeen säädettäviksi (22.9.2026).
         val situation = rememberPreviewSituation()
@@ -1263,6 +1284,7 @@ private fun DeviceSection(
                 )
             }
         }
+        }
     }
 }
 
@@ -1279,13 +1301,15 @@ private fun DeviceFold(
     content: @Composable () -> Unit,
 ) {
     val folded = group in folds
+    CompositionLocalProvider(LocalSettingGroup provides group) {
     FoldHeading(
         text = stringResource(title),
         folded = folded,
         onToggle = { onToggle(group) },
-        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+        modifier = Modifier.settingAnchor(stringResource(title)).padding(top = 12.dp, bottom = 4.dp),
     )
     if (!folded) content()
+    }
 }
 
 /**
@@ -1302,7 +1326,8 @@ private fun DeviceGroup(title: String?, striped: Boolean, content: @Composable (
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                fontWeight = if (isSettingTarget(title)) FontWeight.Bold else null,
+                modifier = Modifier.settingAnchor(title).padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
         content()
@@ -1344,7 +1369,7 @@ private fun DeviceToggle(
     onLink: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.settingAnchor(label).fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1356,6 +1381,9 @@ private fun DeviceToggle(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
+                // Haun kohde erottuu lihavana ja aksenttivärillä ([settingAnchor]).
+                fontWeight = if (isSettingTarget(label)) FontWeight.Bold else null,
+                color = if (isSettingTarget(label)) MaterialTheme.colorScheme.primary else Color.Unspecified,
                 modifier = Modifier.padding(start = 12.dp),
             )
         }
@@ -1390,7 +1418,7 @@ private fun SoundToggle(
     playDescription: String? = null,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 48.dp, end = 16.dp),
+        modifier = Modifier.settingAnchor(label).fillMaxWidth().padding(start = 48.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Ruutu ja nimi ovat yksi kosketusalue, `Play` oma: rivin napautus ei soita, eikä
@@ -1406,6 +1434,7 @@ private fun SoundToggle(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (isSettingTarget(label)) FontWeight.Bold else null,
                 color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                 modifier = Modifier.padding(start = 12.dp),
             )

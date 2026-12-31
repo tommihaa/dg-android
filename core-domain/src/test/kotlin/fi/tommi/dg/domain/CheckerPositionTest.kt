@@ -30,6 +30,26 @@ class CheckerPositionTest {
         assertNull(CheckerPosition.decode(""))
     }
 
+    /** Pieni lauta merkin rivillä (30.12.2026): laudalta takaisin luettuna asema on sama. */
+    @Test
+    fun `lautana piirretty asema palaa samaksi`() {
+        val istuin = Seat(CheckerColor.YELLOW, homeIsLow = true)
+        val muurilla = CheckerPosition(
+            self = side(25 to 1, 13 to 4, 6 to 5, 3 to 2, 0 to 3),
+            opponent = side(25 to 2, 20 to 1, 13 to 5, 8 to 3, 6 to 2, 0 to 2),
+        )
+        listOf(CheckerPosition.START, muurilla).forEach { asema ->
+            val lauta = asema.toBoard(MatchId("1"))
+            assertEquals(asema, CheckerPosition.of(lauta, istuin))
+            assertEquals(15, lauta.points.filter { it.owner == CheckerColor.YELLOW }.sumOf { it.count } +
+                lauta.bar.filter { it.color == CheckerColor.YELLOW }.sumOf { it.count } +
+                lauta.borneOff.filter { it.color == CheckerColor.YELLOW }.sumOf { it.count })
+            // Merkki ei tallenna kuutiota eikä noppia, joten niitä ei väitetä.
+            assertNull(lauta.cube)
+            assertTrue(lauta.dice.isEmpty())
+        }
+    }
+
     @Test
     fun `toisto siirtaa, lyo muurille ja tuo muurilta`() {
         // Peli 1: W 41: 24/23 13/9; B 44: 24/20 24/20 20/16* 20/16; W 54: 25/20 24/20.

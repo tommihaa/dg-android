@@ -13,14 +13,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import fi.tommi.dg.app.R
 
 /**
@@ -98,9 +97,9 @@ fun DgTabRow(
                 selected = tab == selected,
                 onClick = { onSelect(tab) },
             ) {
-                Text(
+                FittingText(
                     text = stringResource(tab.labelRes),
-                    style = MaterialTheme.typography.titleSmall,
+                    minSize = 10.sp,
                     // Jokainen nimi omalla sävyllään, myös valitsemattomat (Tommin päätös
                     // 29.8.2026). Palkki on siis viisivärinen koko ajan, ja väri kertoo
                     // mikä välilehti on kyseessä eikä sitä missä ollaan.
@@ -113,12 +112,11 @@ fun DgTabRow(
                     // Valinta ei saa jäädä pelkän värin varaan, koska värejä on nyt viisi
                     // eikä yksikään niistä ole "valittu". Valitun erottaa lihavointi ja
                     // palkin oma korostusviiva, joka on nykyisen välilehden sävyä.
-                    fontWeight = if (tab == selected) FontWeight.Bold else FontWeight.Normal,
-                    // Yksi rivi ja kolme pistettä eikä katkaisu kesken sanan: isolla
-                    // järjestelmäfontilla nimi ei mahdu, ja lyhennetty nimi on
-                    // luettavampi kuin tavuittamaton kahdelle riville revitty.
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = if (tab == selected) FontWeight.Bold else FontWeight.Normal,
+                    ),
+                    // Yksi rivi, joka pienenee ennen kuin se katkeaa kolmeen pisteeseen:
+                    // kapealla näytöllä ja isolla järjestelmäfontilla nimi ei mahdu täytenä.
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
                 )
             }

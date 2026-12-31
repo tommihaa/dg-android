@@ -80,6 +80,55 @@ data class CheckerPosition(
 }
 
 /**
+ * Asema lautana piirtoa varten (30.12.2026, merkittyjen asemien ruutu). Käänteinen funktiolle
+ * [CheckerPosition.of]: kirjautunut on viimeinen pelaaja ja hänen kotinsa on pienissä numeroissa.
+ *
+ * **Laudalla on vain se mitä asema tietää.** Kuutio, nopat, pisteet ja pipit puuttuvat, koska
+ * merkki ei tallenna niitä. Kirjautuneen väri on aina keltainen: sivun väriä ei ole tallessa,
+ * ja sovelluksen omissa tyyleissä oma nappula on samanvärinen joka ottelussa.
+ */
+fun CheckerPosition.toBoard(matchId: MatchId): BoardState {
+    val own = CheckerColor.YELLOW
+    val other = CheckerColor.BLUE
+    fun counts(of: (List<Int>) -> Int) = listOf(own to of(self), other to of(opponent)).filter { it.second > 0 }
+    return BoardState(
+        matchId = matchId,
+        moveNumber = null,
+        stateToken = null,
+        eventName = null,
+        eventId = null,
+        round = null,
+        matchLength = null,
+        cube = null,
+        dice = emptyList(),
+        scheme = null,
+        points = (1..24).map { number ->
+            val mine = self[number]
+            val theirs = opponent[25 - number]
+            when {
+                mine > 0 -> Point(number, own, mine)
+                theirs > 0 -> Point(number, other, theirs)
+                else -> Point(number, null, 0)
+            }
+        },
+        // Nimisolun väri kertoo laudalle kumpi on kumpi ([PlayerPanel.checkerColor]).
+        players = listOf("#3399CC", "#FFFFFF").map { cell ->
+            PlayerPanel(player = PlayerRef(), pips = null, score = null, scoreLabel = null, backgroundColor = cell)
+        },
+        prompt = null,
+        notices = emptyList(),
+        rolledBack = false,
+        speculative = false,
+        moves = emptyList(),
+        commands = emptyList(),
+        form = null,
+        undoHref = null,
+        borneOff = counts { it[CheckerPosition.OFF] }.map { (color, count) -> BorneOffCheckers(color, count) },
+        bar = counts { it[CheckerPosition.BAR] }.map { (color, count) -> BarCheckers(color, count) },
+    )
+}
+
+/**
  * Asema `.mat`-pelin toistossa, sarakkeiden mukaan: [first] on ensimmäisen sarakkeen
  * pelaaja omasta suunnastaan ja [second] toisen. Ei tiedä kumpi on kirjautunut; sen
  * kääntää [SgfExport].

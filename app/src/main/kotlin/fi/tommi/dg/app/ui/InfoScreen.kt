@@ -514,6 +514,7 @@ private fun ProblemReportDialog(text: String, onClose: () -> Unit) {
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(stringResource(R.string.report_what_happened)) },
+                    trailingIcon = clearAndDictate(description, clearable = false) { description = it },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                 )

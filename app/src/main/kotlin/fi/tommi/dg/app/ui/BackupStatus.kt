@@ -1,9 +1,7 @@
 package fi.tommi.dg.app.ui
 
-import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * Varmuuskopion aika ja se milloin uusi kopio on tarpeen.
@@ -20,12 +18,10 @@ object BackupStatus {
      * siihen **onko kopio tuore**, ja samana päivänä aamulla tehty kopio on eri asia kuin
      * hetki sitten tehty.
      *
-     * Kiinteä englanti eikä laitteen kieli, samasta syystä kuin [ArchiveEdge]ssä.
+     * Muoto on [SeenAt]in (30.12.2026): tämän päivän kopiosta pelkkä kellonaika.
      */
-    private val FORMAT = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH)
-
-    fun format(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-        Instant.ofEpochMilli(epochMillis).atZone(zone).format(FORMAT)
+    fun format(epochMillis: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): String =
+        SeenAt.format(epochMillis, today, zone)
 
     /**
      * Vuorokausi, ja se on valinta eikä tekninen raja.

@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -610,12 +611,22 @@ fun OwnTournamentsSection(
  * Ottelumuistin hetki luettavana. Sama englanti ja sama vyöhykeperuste kuin [ArchiveEdge],
  * mutta kellonajan kanssa: Refresh voi olla samalta päivältä kuin edellinen kirjoitus, ja
  * rivi luetaan juuri silloin kun kysytään ehtikö painallus vaikuttaa.
+ *
+ * **Tämän päivän hetki on pelkkä kellonaika** (Tommin tilaus 30.12.2026). Päivämäärä tulee
+ * mukaan vasta kun hetki on toiselta päivältä, joten se kertoo itse että tieto on vanha.
+ * [today] tulee kutsujalta ([rememberToday]) eikä kellosta, koska ruudulle jäänyt teksti
+ * väittäisi keskiyön jälkeen eilistä tämänpäiväiseksi.
  */
 internal object SeenAt {
-    private val FORMAT = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH)
+    private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+    private val DAY = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH)
+    private val YEAR = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH)
 
-    fun format(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-        Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalDateTime().format(FORMAT)
+    fun format(epochMillis: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): String {
+        val moment = Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalDateTime()
+        val day = moment.toLocalDate()
+        return moment.format(if (day == today) TIME else if (day.year == today.year) DAY else YEAR)
+    }
 }
 
 /**
@@ -738,7 +749,7 @@ private fun OwnTournamentsList(
                     else -> if (newest == null) {
                         stringResource(R.string.own_tournaments_opponents_none)
                     } else {
-                        stringResource(R.string.own_tournaments_opponents_as_of, SeenAt.format(newest))
+                        stringResource(R.string.own_tournaments_opponents_as_of, SeenAt.format(newest, rememberToday()))
                     }
                 },
                 style = MaterialTheme.typography.bodySmall,

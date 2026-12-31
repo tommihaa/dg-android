@@ -1,7 +1,7 @@
 # Tietosuojaseloste
 
 **Tila: julkaistu 6.9.2026 osoitteessa <https://tommihaa.github.io/dg-android-privacy/>,
-yhteysosoite lisätty 23.9.2026, Report a problem -kohta 3.12.2026.** Seloste asuu omassa julkisessa repossa `tommihaa/dg-android-privacy`
+yhteysosoite lisätty 23.9.2026, Report a problem -kohta 3.12.2026, sanelu 29.12.2026 ja sen uudet kentät 31.12.2026.** Seloste asuu omassa julkisessa repossa `tommihaa/dg-android-privacy`
 (yksi `index.html`, GitHub Pages `master`-branchista), koska tätä repoa ei avata sen takia
 ja portfoliorepo on henkilön pinta eikä sovelluksen (`Kaanon/LEVITYS.md` §6.1 kohta 4).
 Tämä tiedosto on selosteen lähde ja perustelu; julkinen sivu on kopio, ja muutos tehdään
@@ -31,10 +31,12 @@ valitsee: viennin tiedosto ja listojen alle näytettävien kuvien kansio.
 
 ## Mitä selosteessa on sanottava, koska se ei ole ilmeistä
 
-**Sanelun kuuntelee laitteen palvelu** (24.12.2026, `Dictation.kt`). Merkin ja muistutuksen mikrofoni avaa
-laitteen puheentunnistuksen. Sovellus saa vain tekstin. Mikrofonilupaa ei ole. Ääni voi
-silti lähteä palvelun tarjoajalle, joten seloste sanoo sen. **Julkinen sivu päivitetään samalla
-kun sanelu julkistetaan kauppaan**, ei ennen.
+**Sanelun kuuntelee laitteen palvelu** (24.12.2026, `Dictation.kt`). Kirjoituskentän mikrofoni avaa
+laitteen puheentunnistuksen: merkki ja muistutus, 30.12.2026 alkaen myös viestit, foorumin kommentti ja
+Report a problem. Sovellus saa vain tekstin. Mikrofonilupaa ei ole. Ääni voi
+silti lähteä palvelun tarjoajalle, joten seloste sanoo sen. Julkinen sivu päivitettiin
+29.12.2026 ennen version 2.9 lähetystä kauppaan. Uudet kentät lisättiin sivulle 31.12.2026 ennen
+version 2.10 julkistusta.
 
 **Viestiarkisto on Androidin Auto Backupissa.** Se tarkoittaa että arkisto voi kopioitua
 käyttäjän Google-tilille, jos laitteen varmuuskopiointi on päällä. Tämä on käyttäjän ja
@@ -109,8 +111,8 @@ Where your data goes
 - If you use the app's Export or Back up features, the app writes a file to the
   location you choose. Where that file then goes is up to you.
 
-- If you press the microphone in the field of a reminder or a marked position's
-  comment, your device's own speech recognition service listens and gives the app
+- If you press the microphone in a text field, for example a reminder, a message or
+  a forum comment, your device's own speech recognition service listens and gives the app
   the text. The app does not record or receive the sound. The service may send the sound to its
   provider, such as Google, under that provider's privacy policy.
 

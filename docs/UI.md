@@ -765,7 +765,10 @@ ja pyyhkäisy Loungen Players-otsikon ja pelaajarivin yli vaihtoi välilehteä a
   mitattu. Paikat: Top Pagen ottelurivi, Loungen pelaajarivi, Forumin ketjurivi (aloittajan
   viestit), Forumin viestin allekirjoitus ja profiilisivun vastustajan nimi. TalkBack lukee
   pitkän painalluksen toimintona *Player options*. Viestikohta antaa rajauksen Inboxille sen
-  avautuessa, koska Inboxin näkymämalli syntyy vasta omalla reitillään. Todennettu tabletilla:
+  avautuessa, koska Inboxin näkymämalli syntyy vasta omalla reitillään. **Korjattu 31.12.2026 (`e886c4a9`):**
+  Top Pagen rivi avasi ottelun, ellei vastustajan viestejä ollut arkistossa. `TopPageParser` ei antanut riville
+  turnauksen eikä profiilin polkua. Testi antoi polut käsin eikä siksi huomannut puutetta. Nyt
+  `RowTouchAreaTest` lukee rivin jäsentimen läpi. Todennettu tabletilla:
   yhden pelaajan rivillä molemmat kohdat, ja viestikohta avasi Inboxin häneen rajattuna.
 
 **Kaikki viisi yhden kytkimen alle** (Tommin tilaus samana iltana: *"kaikki session eleet
@@ -7133,6 +7136,7 @@ koska sitä ei muista jälkikäteen). Nappi avaa laitteen puheentunnistuksen ja 
 perään. Tunnistus päättyy puhetaukoon, joten pitkä perustelu sanellaan pätkissä. Kenttä kasvaa
 viiteen riviin (ennen kaksi). Tommi kokeili Pixel 8a:lla ja kuittasi samana päivänä (*"sanelu toimii, lisää se remindersiin"*),
 joten sama nappi ja korkeus ovat myös muistutuksen kentässä. Koodi ja luvattomuuden peruste: `Dictation.kt`.
+Viestikentät, foorumi ja ongelmaraportti saivat sen 30.12.2026 (› Sanelu viestikenttiin).
 Nappi `Mark` on aina painettavissa, toisin kuin muistutuksen `Add`, koska merkin arvo on kohdassa
 eikä selityksessä. Muistutuskenttä ja merkkikenttä eivät ole auki yhtä aikaa, koska laudan
 alla on tilaa yhdelle riville. ~~Tehty merkki näkyy heti laudan alla rivinä *Marked for
@@ -10084,3 +10088,207 @@ päivitysmerkkiä.
 näkymää Pixelillä: *"näyttää hyvältä, kamerarako osuu Sort-sanan päälle"*. Vaihtoehto oli
 aloittaa kaikkien lukuruutujen sisältö vaakana reiän vierestä. Hinta olisi ollut noin 5 %
 leveydestä (loven inset 121 px, mitattu 16.9.2026). Tommi valitsi jättää näkymän ennalleen.
+
+## Uusin silmin: viestikupla, kiinteä alaosa, merkityt asemat lautoina ja haku asetuksiin (30.12.2026)
+
+Lähtökohta on `docs/AUDITOINTI-UUSIN-SILMIN.md`. Tommi pyysi pohtimaan vielä kuution mahtumista ja
+etusivun alaosaa, sai tarkennetun mockupin ja kuittasi kaikki (*"Toteuta kaikki"*).
+
+### Viestikupla pelaajakortissa ja luettelossa
+
+- **Kupla kertoo montako viestiä vastustajan kanssa on arkistossa.** Tarve on `SUBSTANSSI.md`
+  kohdissa 46 ja 47: päätös kirjoittaako vastustajalle tehdään ottelua avatessa. Luku on sama kuin
+  Inboxin `Count`. Väri tulee samasta portaikosta (`inboxRankTiers`). Ilman viestejä kuplaa ei ole.
+- **Paikka on pistetilanteen perässä, kuutio pysyy oikeassa reunassa.** Ensimmäisessä mockupissa
+  määrä oli kuution paikalla. Sana *messages* ei mahdu 240 dp:n paneeliin kuution kanssa: tilaa on
+  noin 75 dp. Pelkkä luku näyttäisi pisteiltä, joten luku on puhekuplassa. Kapeimmassa paneelissa
+  kupla rivittyy omalle rivilleen (`FlowRow`). `Score`-asetuksella *next to the name* kupla on nimen perässä.
+- **Napautus avaa keskustelun ikkunaan ruudun päälle**, samaa muotoa kuin `Reminders`. Ikkuna on
+  lukemista varten eikä siitä vastata. Mitään ei haeta, koska viestit ovat laitteella.
+- Otteluluettelossa kupla on vastustajan nimen perässä ja avaa saman ikkunan.
+
+### Hetki ilman päivää, kun se on tältä päivältä
+
+Tommi: *"tämän päiväiselle muutokselle tarvita päivämäärätietoa"*. Muoto on `22:15`, vanhemmalla
+`29 Dec 22:15` ja edellisvuotisella `29 Dec 2025 22:15` (`SeenAt`). Päivämäärä kertoo silloin itse,
+että tieto on vanha. Sääntö koskee kaikkia ruutuja jotka kertovat hetken: `Refreshed` (Your turn,
+Lounge, Forum), Tournamentsin `Opponents and rounds as of` ja Inboxin varmuuskopio.
+**Päivän vaihtuminen luetaan uudelleen** keskiyöllä ja ruudun palatessa eteen (`rememberToday`),
+muuten eilinen aika näyttäisi tämänpäiväiseltä.
+
+### Etusivun alaosa kiinni ruudun alareunassa
+
+- **Merkityt asemat, versio ja arkiston päivät siirtyvät pystyssä luettelon alle kiinteäksi osaksi**
+  (Tommin ehdotus: *"pystynäytöllä ala-osa voisi olla kiinnitetty scrollaamaton osa"*). Clauden oma
+  ehdotus oli listan loppu, mutta pitkässä luettelossa päivitysmerkki jäisi piiloon.
+- **Lajittelu on pystyssä linkki `Refreshed`-rivin oikeassa reunassa** ja avaa valikon. Valittu
+  peruste ja suunta näkyvät linkissä.
+- **Raja:** kiinnitys vaatii pystyasennon ja 600 dp korkeutta, joka kasvaa tekstikoon mukana
+  (`TopLayout.pinnedFooter`). Muuten samat rivit ovat luettelon lopussa. Peruste on 10.8.2026: kiinteä
+  yläosa täytti vaakanäytön kokonaan. Vaaka on ennallaan (tiivistys 29.12.2026).
+
+### Merkityt asemat lautoina ja Share .sgf
+
+- **Jokainen merkki jolla on tallennettu asema näyttää sen pienenä lautana.** Piirto on pelin oma
+  lauta (`PreviewBoard`), ei yksinkertaistus. **Kuutiota ja noppia ei piirretä**, koska merkki ei
+  tallenna niitä: laudalle keksitty kuutio olisi väärä väite. Vanha merkki ilman asemaa on tekstirivi.
+- **Lauta näkyy myös kesken ottelun.** `SUBSTANSSI.md` kohta 27 varoittaa rajasta, mutta `View` on
+  avannut saman aseman 9.11.2026 alkaen. Tommi kuittasi tulkinnan samalla kertaa.
+- **`Share .sgf` on ottelun otsikossa.** Osoitetta ei koota: sovellus etsii ottelun oman
+  profiilin päättyneistä (ensin 30 päivää, sitten 365) ja käyttää rivin omaa vientilinkkiä. Samalta riviltä tulee
+  turnauslinkki, josta double repeat tunnistetaan. Keskeneräisestä ottelusta ruutu sanoo sen.
+
+### Haku asetuksiin
+
+`This device` -osiossa on hakukenttä. Osuma näyttää nimen, ryhmän ja selitteen. Napautus avaa
+kiinni olevan ryhmän. Sen jälkeen ruutu vierii asetuksen kohdalle. Sivuston lomake ei kuulu hakuun, koska se
+tulee DailyGammonista. `SettingsSearchTest` vartioi, että jokainen kytkin löytyy.
+
+### Kaksi pientä vikaa
+
+- Inboxin luettelon esikatselu näytti vastauksesta lainatun tekstin. Nyt lainausrivit jäävät pois
+  (`previewBody`). Pelkkä lainaus näytetään sellaisenaan.
+- Varmuuskopion rivillä `Save now` katkesi kahdelle riville. Tekstin paino oli kääreen sisällä eikä
+  rivin omassa lapsessa, joten teksti vei napeilta leveyden.
+
+### Laiteajo ja ennustuskoe (30.12.2026 klo 23.00–23.15)
+
+**Ennustuskoe:** Tommi arvasi viidestä riskistä pienet laudat ja kiinteän alaosan. Pienet laudat osui.
+Kiinteä alaosa, kuplan napautus, kupla kuution vieressä ja asetushaun hyppy toimivat.
+
+**Pixel 8a, oikea sivusto:** ensimmäinen ottelu alkaa 27 prosentin kohdalta (ennen 42). Kuplan ikkuna,
+lajitteluvalikko ja merkityt asemat näkyivät oikein. `Share .sgf` haki oikean päättyneen ottelun.
+Tiedostossa oli merkin kommentti. Jakovalikko suljettiin valitsematta mitään. Asetushaku avasi kiinni
+olleen ryhmän ja kohde näkyi lihavana. **Pixel 8a, kuoriproxy:** vastustajan kuutio, `21-away 21-away`
+ja kupla mahtuvat samaan korttiin pystyssä ja vaakana. Napautus 15 dp kuplan ohi avasi viestit eikä
+profiilia. **SM-T970:** etusivu pystyssä. Tabletin lautaa ei ajettu.
+
+**Halvat puhelimet** (Tommi kesken ajon: *"yksi mitä haluan painottaa on dg android mahdolliseksi
+edullisimille puhelimille mitä maailmassa on"*). Kaapattu pakotetuissa ko'oissa 480×854 (320 dp) ja
+720×1600 (360 dp). Neljä vikaa löytyi ja korjattiin:
+
+- Merkin teksti ja napit ahtautuivat pienen laudan viereen. Alle 394 dp:n leveydellä lauta on nyt
+  leveämpi ja teksti sen alla (`markTextBeside`). Raja kasvaa tekstikoon mukana.
+- Otsikko *Matches* katkesi muotoon *Matche/s* ja välilehti muotoon *Top P…*. Kumpikin pienenee nyt
+  ennen katkaisua (`FittingText`). Vika oli vanha.
+- Muurin pip-ero `(+60)` menetti sulun, koska merkkiväli ei skaalautunut kirjasimen mukana. Vanha.
+- `Share .sgf`:n hakurivi hetkautti listaa. Haku näkyy nyt napissa sanana *Fetching…*.
+
+**Muisti** (debug, Pixel 8a, `dumpsys meminfo`): etusivu 138 Mt, pelilauta 256 Mt ja merkityt asemat
+248 Mt. Uusi ruutu ei siis nosta huippua. Noin 100 Mt on näytönohjaimen välimuistia. ~~Se tulee puulaudan
+piirrosta.~~ Lähde mitattiin myöhemmin samana iltana. Puun osuus on noin 40 % (alla). Se tyhjeni taustalla 23 Mt:iin. Katto on Androidin asettama: 124 Mt Pixelin näytöllä ja
+99 Mt 720×1600:lla. Laudan tallentamista kuvaksi kokeiltiin, mutta se ei auttanut. Koodi purettiin.
+Oikeaa halpaa laitetta ei ole mitattu.
+
+**Data:** kupla ja laudat eivät hae mitään. `Share .sgf` vie tavallisesti noin 13 KiB (arvio
+tallennetuista sivuista pakattuina). Se on yhden pelivuoron verran.
+
+### Laudan muisti lautatyyleittäin (mitattu 30.12.2026)
+
+Tommin tilaus: *"Mittaa laudan muisti"*, koodia muuttamatta. Pixel 8a, debug, kuoriproxy, sama testilauta
+pystyssä, jokainen luku puhtaasta käynnistyksestä. Luku on `dumpsys meminfo`n `Graphics` eli
+näytönohjaimen muisti megatavuina. Etusivu on 41.
+
+| Tyyli | Luettelosta avattuna | Ilman häivytystä | Pelkkä lauta | GPU-aika ruutua kohden (p90) |
+|---|---|---|---|---|
+| Follow my DailyGammon settings (oletus) | 100 | – | – | 7 ms |
+| Monte Carlo X-22 | 100 | 64 | 34 | 7 ms |
+| Monte Carlo variant | 100 | – | – | 7 ms |
+| Deco | 100 | – | – | 7 ms |
+| Walnut | 139 | 102 | 70 | 16 ms |
+| Maple | 139 | – | – | 14 ms |
+| Olive | 137 | – | – | 13 ms |
+| Oak and leather | 150 | 79 | 61 | 7 ms |
+
+*Ilman häivytystä* on mitattu Androidin animaatiot pois kytkettyinä. *Pelkkä lauta* on mitattu, kun sovellus
+oli käynyt taustalla ja välimuisti tyhjentynyt. Walnut mitattiin kahdesti samoin luvuin.
+
+**Kolme löydöstä:**
+
+- **Tasainen lauta ei maksa mitään.** Se vie 34 Mt eli vähemmän kuin otteluluettelo. Kiilat, nappulat ja
+  pyöristykset eivät ole ongelma.
+- **Ruudunvaihdon häivytys maksaa 36–71 Mt kaikilla tyyleillä.** Navigoinnin ristihäivytys (700 ms,
+  `NavFadeMillis`) piirtää kaksi koko ruudun kokoista välikuvaa, jotka jäävät välimuistiin. Muisti ei
+  vapautunut 11 sekunnissa.
+- **Puun syyt maksavat 27–36 Mt** (`WoodGrain.kt`) ja kolmella neljästä puulaudasta noin kaksinkertaisen
+  GPU-ajan. Jokainen syy on oma kaareva polkunsa. Polut vaativat todennäköisesti reunanpehmennyksen
+  apupinnat, koska niiden mukana kasvaa juuri `StencilAttachment` (1,5 → 17–23 Mt).
+
+Halvimman puhelimen kannalta häivytys on tärkeämpi, koska oletuslauta on tasainen. Puulaudan maksaa vain
+se joka valitsee sen. **Rajaus:** oikeaa halpaa laitetta ei ole mitattu. Toinen näytönohjain voi
+käyttäytyä toisin.
+
+### Kevyempi häivytys ja puun syyt kuvana (30.12.2026)
+
+Tommi tilasi molemmat ja mittauksen kummankin jälkeen erikseen. Menetelmä on sama kuin yllä, luvut ovat
+näytönohjaimen muisti megatavuina, kun lauta avataan luettelosta.
+
+| Tyyli | Lähtötaso | Häivytys kevennetty | Lisäksi syyt kuvana |
+|---|---|---|---|
+| Monte Carlo X-22 | 100 | 67 | 67 |
+| Follow my DailyGammon settings (oletus) | 100 | 66 | – |
+| Walnut | 139 | 105 | 71 |
+| Maple | 139 | 104 | 71 |
+| Olive | 137 | 104 | 71 |
+| Oak and leather | 150 | 81 | 71 |
+
+Merkityt asemat viidellä laudalla keveni 138 → 77.
+
+- **Häivytys on uudessa ruudussa** (`ScreenFade.kt`, `fadingComposable`). Uusi ruutu piirretään heti
+  kokonaan. Sen päältä haalistuu taustan värinen pinta 250 millisekunnissa. Pinta alkaa puolikkaasta
+  peitosta. Pyyhkäisy välilehdeltä toiselle liukuu kuten ennen.
+- **Kaksi ensimmäistä versiota hylättiin nauhan perusteella.** Täysi peitto näytti tyhjää ruutua noin 0,17
+  sekuntia. Navigoinnin tilaan sidottu häivytys himmensi paluussa vanhan laudan, kirkasti sen ja vaihtoi
+  vasta sitten. Kumpikaan ei näkynyt koodista.
+- **Syyt piirretään kerran kuvaksi** (`WoodGrain.kt`) laitteen omassa koossa ja tiheydessä. Kuva on yksi
+  tavu pikseliä kohden. Ulkonäkö verrattiin kaappauksista pikseleittäin: alle 0,1 % pikseleistä poikkesi yli
+  16 askelta 255:stä, eikä eroa näe silmällä.
+- **SM-T970:** asennettu ja ajettu klo 23.39 kuoriproxyllä pystyssä ja vaakana Maple-laudalla. Näytönohjaimen
+  muisti oli etusivulla 43, laudalla pystyssä 43 ja vaakana 32. Lähtötasoa ei mitattu tabletilla. Vaakana
+  sivupaneeli on kapeampi kuin Pixelissä: `21-away 21-away` ja kuutio samassa kortissa vievät kaksi riviä
+  ja kupla kolmannen. Mikään ei mene päällekkäin eikä lauta kutistu.
+- **Rajaus:** vanhin tuettu Android 8 ja oikea halpa laite ovat kokeilematta.
+
+## Sanelu viestikenttiin (30.12.2026)
+
+Tommi: *"dictate ominaisuus voisi olla käytännöllinen muissakin teksti-kentissä"*. Rajaus ja paikka
+kuitattiin ennen toteutusta (*"toteuta"*).
+
+**Mikrofoni on viidessä uudessa kentässä:** laudan chat, Inboxin vastaus, `MessageComposer` (profiilin `Send`
+ja ottelun lopun `Reply to`), foorumin kommentti ja Report a problem. Yhteinen osa on
+`clearAndDictate` (`Dictation.kt`).
+
+**Pois jäivät yksiriviset kentät.** Foorumin otsikko, kutsun kommentti ja nimi sekä kutsun hylkäyksen
+kommentti ovat sivuston rajaamia (40 tai 80 merkkiä). Kutsun kentät hylkäävät rajan ylittävän tekstin
+kokonaan, joten pitkä sanelu katoaisi ilmoittamatta. Hakukentissä tunnistus kirjoittaisi pelaajan nimen
+helposti väärin. Kirjautuminen ja asetusten siirto eivät ole puhuttavaa tekstiä.
+
+**Clear on ylhäällä ja mikrofoni sen alla** (vaihtoehto B, mockup chatissa). Vierekkäin ne olisivat vieneet
+tekstiltä 48 dp leveyttä. Clearin tila varataan tyhjänäkin ja tasaus on oikealla, joten mikrofoni ei liiku,
+kun ensimmäinen sana ilmestyy. Yli kolmen rivin viesti kasvattaa kenttää ja napit pysyvät sen keskellä.
+
+**Todennettu Pixel 8a:lla** pystyssä (kuvat `raakasivut/sessio-30-12-sanelu/kuori/`). Lauta, profiili ja
+Inbox ajettiin kuoriproxylla, foorumi ja raportti sivustoa vasten lähettämättä mitään. Puheikkuna avautui
+raportista ja profiilin kentästä. Profiilissa Back palautti ruudun ja kirjoitettu teksti säilyi. Ajamatta
+jäivät vaaka-asento, tabletti ja ottelun lopun `Reply to`, joka on sama osa kuin profiilissa.
+
+**Tunnistuksen kieltä ei tarvitse valita (mitattu 31.12.2026).** Puheikkunassa lukee Tommin puhelimella *suomi
+(Suomi)*, eikä kieltä voi vaihtaa siinä. Viestit ovat englantia ja suomea (`SUBSTANSSI.md` kohta 28), joten
+epäily oli, että englanti menisi pieleen. Tommi saneli profiilin viestikenttään kahdessa pätkässä. Kenttään
+tuli *okei Can you reason me talking English*. Puhelimen loki vahvistaa, että kumpikin pätkä tuli sovelluksen
+mikrofonista eikä näppäimistön omasta ja että kieli oli molemmissa `fi-FI`. Tommin kuittaus: *"sanelin englantia
+ja toimi"*. Otos on yksi lause yhdellä laitteella.
+
+## Otsikon napautus kuuluu riville, ei nimelle (31.12.2026)
+
+Foorumin ketjun otsikko avasi tabletilla aloittajan profiilin. **Syy:** Compose laajentaa pienen linkin
+kosketusalueen 48 dp:n kokoiseksi, joten otsikon alla olevan nimen linkki ulottui otsikon päälle. Vika tuli
+nimien linkityksestä (`a33e2d21`, 2.11.2026). Se oli neljässä luettelossa: foorumin ketjut, `Your turn`,
+Tournaments ja luovutuslista.
+
+**Korjaus:** `rowTouchArea` (`PlayerLink.kt`) antaa rivin omalle tekstille suoran osuman, jota linkin laajennettu
+alue väistää. Se ei kuluta tapahtumaa, joten rivin napautus ja pitkä painallus toimivat. Nimen oma alue on
+ennallaan muualla kuin tekstin päällä. **Uusi rivi, jossa nimi on toisen napautettavan tekstin vieressä,
+tarvitsee saman.** `RowTouchAreaTest` lähettää oikeat kosketukset oikeille riveille. Ilman korjausta kuusi
+yhdeksästä testistä kaatui profiilin avautumiseen. Luovutuslistalla ei ole omaa testiä. Laitteilla korjaus
+todennettiin 31.12.2026 klo 9.48–10.02 (`docs/JULKAISU.md` › Seuraava julkistus 2.10).

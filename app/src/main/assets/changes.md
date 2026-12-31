@@ -2,6 +2,20 @@
 
 What each version of DG Android changed, newest first. The version you have is on Top Page and at the bottom of Settings > This device.
 
+## 2.10 (28) · 31 Dec 2026
+
+- A number in a speech bubble on your opponent's card on the board tells how many messages this device has saved with that player. Tap it to read them over the board, the newest first. The same bubble is after the opponent's name in the match list.
+- With the device upright, **Top Page** shows your matches first. Your marked positions, the version and the dates of the message archive stay at the bottom of the screen, and **Sort by** is a link at the right end of the Refreshed line.
+- **Marked positions** shows each mark as a small board. **Share .sgf** on the heading of a match shares a finished match with its marks.
+- **Search these settings** at the top of **Settings** > **This device** finds a setting by the words in its name and its note.
+- **Dictate**, the microphone, is now also in the boxes where you write a message, in a forum comment and in **Report a problem**. Your device's own speech recognition listens, and it may send the sound to its provider, such as Google.
+- A time from today is shown without the date, for example Refreshed 22:15.
+- The list of players in the **Inbox** shows how the latest message begins without the lines quoted from an earlier one.
+- When it is your opponent's turn, the link to the site is now called **Check this match on dailygammon.com**. It used to begin with the word Stuck, although nothing was wrong.
+- Tapping a title just above a player's name opens the thread, the match or the tournament. It could open the player's profile instead.
+- With **Use gestures** on, press and hold a match on **Top Page** for a menu with the profile, the tournament and any saved messages. It used to open the match, unless you had saved messages with that player. Holding the player's name opens the profile.
+- On a narrow phone the heading and the tabs on **Top Page** get smaller instead of being cut off. Opening a board takes less graphics memory, most of all with the wooden boards.
+
 ## 2.9 (27) · 29 Dec 2026
 
 - **Dictate**, the microphone in the field of a reminder and of a marked position's comment, writes down what you say. Your device's own speech recognition listens, and it may send the sound to its provider, such as Google. A device without speech recognition has no microphone.

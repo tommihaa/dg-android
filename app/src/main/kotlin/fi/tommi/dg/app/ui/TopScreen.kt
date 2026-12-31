@@ -4,7 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import fi.tommi.dg.domain.PlayerRef
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -317,7 +322,7 @@ fun TopScreen(
                 } else {
                     CompositionLocalProvider(LocalListPull provides onRefresh) {
                         MatchList(
-                            compact = layout.compact,
+                            layout = layout,
                             page = state.page,
                             readAtEpochMillis = state.readAtEpochMillis,
                             order = order,
@@ -471,7 +476,7 @@ private fun PendingActionNotice(action: PendingAction, onOpen: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MatchList(
-    compact: Boolean,
+    layout: TopLayout,
     page: TopPage,
     readAtEpochMillis: Long,
     order: MatchOrder,
@@ -491,6 +496,7 @@ private fun MatchList(
     // (`page.matches`), joten sivuston järjestykseen palataan jättämällä lajittelu pois eikä
     // hakemalla sivu uudelleen.
     val matches = remember(page, order) { page.matches.ordered(order) }
+    val compact = layout.compact
 
     Column(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
         // Latauspalkki jää vierityksen ulkopuolelle, koska se kertoo koko ruudun tilasta eikä
@@ -503,10 +509,31 @@ private fun MatchList(
         // laitteella: vaakatilassa yläosa täytti koko ikkunan, jolloin listalle jäi nolla
         // korkeutta eikä yhteenkään otteluun päässyt käsiksi. Kiinteä yläosa on aina veto siitä
         // että ikkuna on sitä korkeampi, eikä sitä vetoa voi voittaa kaikilla laitteilla.
-        DgLazyColumn(modifier = Modifier.fillMaxSize()) {
+        //
+        // Pystyssä laitteen omat rivit ovat luettelon alla ([DeviceFooter]), ja korkeassa
+        // ikkunassa ne ovat kiinni alareunassa. Kiinnitys on mahdollinen vain koska ehto
+        // mittaa korkeuden ensin ([topLayout]).
+        val footer = @Composable {
+            DeviceFooter(
+                archiveEdge = archiveEdge,
+                markCount = markCount,
+                onOpenMarks = onOpenMarks,
+                onOpenChanges = onOpenChanges,
+                versionNew = versionNew,
+            )
+        }
+        DgLazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
             item {
                 Column {
-                    if (!refreshedInTopBar()) RefreshedLine(readAtEpochMillis)
+                    if (layout.matchesFirst) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) { RefreshedLine(readAtEpochMillis) }
+                            if (matches.isNotEmpty()) MatchSortLink(order = order, onSort = onSort)
+                        }
+                    } else if (!refreshedInTopBar()) RefreshedLine(readAtEpochMillis)
                     // Ennen otteluita ja ennen tyhjän listan tekstiä, koska arkisto on olemassa
                     // riippumatta siitä onko otteluita. Tyhjä lista ei saa viedä reunapäivää
                     // mukanaan.
@@ -524,7 +551,11 @@ private fun MatchList(
                     // versiorivin purppuralle kehykselle, joka piirtyy tekstin ulkopuolelle:
                     // rivi on listan ensimmäinen, ja ilman pehmustetta kehyksen yläreuna
                     // leikkautui (laiteajo 29.12.2026).
-                    if (compact) FlowRow(modifier = Modifier.padding(top = 4.dp)) { deviceLines() } else deviceLines()
+                    when {
+                        layout.matchesFirst -> Unit
+                        compact -> FlowRow(modifier = Modifier.padding(top = 4.dp)) { deviceLines() }
+                        else -> deviceLines()
+                    }
 
                     // Arkiston, asetusten ja manuaalin sisäänkäynnit olivat tässä riveinä
                     // 26.8.2026 asti, koska yläpalkissa ei ollut niille tilaa. Välilehtipalkki
@@ -544,6 +575,7 @@ private fun MatchList(
                         modifier = Modifier.padding(16.dp),
                     )
                 }
+                if (layout.matchesFirst && !layout.pinnedFooter) item { footer() }
                 return@DgLazyColumn
             }
 
@@ -552,8 +584,10 @@ private fun MatchList(
             item {
                 Column {
                     HorizontalDivider()
-                    MatchSortRow(order = order, onSort = onSort)
-                    HorizontalDivider()
+                    if (!layout.matchesFirst) {
+                        MatchSortRow(order = order, onSort = onSort)
+                        HorizontalDivider()
+                    }
                 }
             }
 
@@ -568,6 +602,84 @@ private fun MatchList(
                     onReview = match.reviewPath?.let { path -> { onOpenPage(path) } },
                 )
                 HorizontalDivider()
+            }
+            if (layout.matchesFirst && !layout.pinnedFooter) item { footer() }
+        }
+        if (layout.pinnedFooter) footer()
+    }
+}
+
+/**
+ * Laitteen omat rivit luettelon alla pystyssä (Tommin ehdotus 30.12.2026: *"pystynäytöllä
+ * ala-osa voisi olla kiinnitetty scrollaamaton osa"*): merkityt asemat ja versio samalla
+ * rivillä, arkiston päivät niiden alla. Kiinteänä päivitysmerkki näkyy pitkässäkin
+ * luettelossa vierittämättä. Yläpehmuste on versiorivin purppuralle kehykselle, joka
+ * piirtyy tekstin ulkopuolelle.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DeviceFooter(
+    archiveEdge: ArchiveEdgeState,
+    markCount: Int,
+    onOpenMarks: () -> Unit,
+    onOpenChanges: (() -> Unit)?,
+    versionNew: Boolean,
+) {
+    Column(modifier = Modifier.fillMaxWidth().dgReadingSurface()) {
+        HorizontalDivider()
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            MarksLine(count = markCount, onOpen = onOpenMarks)
+            AppVersionLine(
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                onOpenChanges = onOpenChanges,
+                isNew = versionNew,
+            )
+        }
+        ArchiveEdgeLine(edge = archiveEdge)
+    }
+}
+
+/**
+ * Lajittelu pystyssä: linkki `Refreshed`-rivin oikeassa reunassa ja valikko sen alla
+ * (30.12.2026). Viiden painikkeen rivi vei ottelun verran korkeutta jokaisella avauksella,
+ * vaikka oletus on sivuston järjestys. Valittu peruste ja suunta ovat linkissä, joten
+ * poikkeava järjestys näkyy avaamatta. Napautuksen sääntö on [MatchSortRow]n: toinen
+ * napautus kääntää suunnan ja kolmas palaa sivuston järjestykseen, ja valikko jää auki
+ * jotta suunnan voi kääntää heti.
+ */
+@Composable
+private fun MatchSortLink(order: MatchOrder, onSort: (MatchSortKey) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val active = MATCH_COLUMNS.firstOrNull { it.key == order.key }
+    val arrow = if (order.descending) "↓" else "↑"
+    Box(modifier = Modifier.padding(end = 16.dp, bottom = 8.dp)) {
+        Text(
+            text = active?.let { stringResource(R.string.top_sorted_by, stringResource(it.labelRes), arrow) }
+                ?: stringResource(R.string.top_sort_by),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            textDecoration = TextDecoration.Underline,
+            maxLines = 1,
+            modifier = Modifier.clickable { open = true },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            MATCH_COLUMNS.forEach { column ->
+                val chosen = column == active
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(column.labelRes),
+                            fontWeight = if (chosen) FontWeight.Bold else null,
+                        )
+                    },
+                    trailingIcon = if (chosen) {
+                        { Text(arrow, style = MaterialTheme.typography.bodyLarge) }
+                    } else null,
+                    onClick = { onSort(column.key) },
+                )
             }
         }
     }
@@ -755,7 +867,7 @@ private fun MatchSortRow(order: MatchOrder, onSort: (MatchSortKey) -> Unit) {
  * toimintakehotus.
  */
 @Composable
-private fun MatchRow(
+internal fun MatchRow(
     /** Ajat vastustajan rivillä eikä omallaan, ks. [TopLayout]. */
     compact: Boolean,
     match: Match,
@@ -799,11 +911,14 @@ private fun MatchRow(
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().rowTouchArea(),
             )
 
         // Vastustaja omalle rivilleen: han on se toinen osapuoli eika yksi luku muiden
         // joukossa, ja nimi on ainoa kentta jota ei lueta numerona.
         val versus: @Composable (Modifier) -> Unit = { versusModifier ->
+            // Viestikupla nimen perässä, sama kuin laudan pelaajakortissa (30.12.2026).
+            Row(modifier = versusModifier, verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = textWithPlayerColor(
                     stringResource(R.string.top_versus, match.opponent.displayName),
@@ -814,8 +929,15 @@ private fun MatchRow(
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = versusModifier,
+                modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
             )
+            SavedMessagesBubble(
+                name = match.opponent.name,
+                dark = dgDark(),
+                plain = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp).alignByBaseline(),
+            )
+            }
         }
         if (!compact) versus(Modifier.padding(top = 2.dp))
 
@@ -864,7 +986,7 @@ private fun MatchRow(
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     maxLines = 1,
-                    modifier = if (compact) Modifier.alignByBaseline() else Modifier,
+                    modifier = (if (compact) Modifier.alignByBaseline() else Modifier).rowTouchArea(),
                 )
             }
         }

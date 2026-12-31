@@ -6,14 +6,23 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import fi.tommi.dg.app.R
 
 /**
@@ -78,7 +87,48 @@ internal fun rememberDictation(onSpoken: (String) -> Unit): (() -> Unit)? {
     }
 }
 
-/** Mikrofoni tekstikentän reunaan: merkin kommentti ja muistutus. */
+/**
+ * Kirjoituskentän `trailingIcon`: `Clear` ylhäällä ja mikrofoni sen alla (Tommin valinta mockupista
+ * 30.12.2026). Arvo on `null`, kun kumpaakaan ei piirretä.
+ *
+ * **Clearin paikka varataan tyhjänäkin**, jotta mikrofoni ei hyppää alaspäin ensimmäisestä
+ * sanasta. Tasaus on oikealle samasta syystä: keskitettynä leveämpi `Clear` siirsi mikrofonia 5 dp
+ * vasemmalle (mitattu Pixel 8a:lla). Ilman puheentunnistusta varausta ei ole, ja `Clear` on yksin kuten ennen.
+ *
+ * [clearable] on `false` kentissä joissa `Clear`ia ei ole: foorumin kommentti ja ongelmaraportti.
+ * [enabled] on `false` lähetyksen ajan. Silloin kenttää ei voi muokata puhumallakaan.
+ */
+@Composable
+internal fun clearAndDictate(
+    draft: String,
+    enabled: Boolean = true,
+    clearable: Boolean = true,
+    onDraftChange: (String) -> Unit,
+): (@Composable () -> Unit)? {
+    val start = rememberDictation { spoken -> onDraftChange(appendDictated(draft, spoken)) }
+    if (!enabled) return null
+    val clear: (@Composable () -> Unit)? = if (clearable && draft.isNotEmpty()) {
+        {
+            TextButton(onClick = { onDraftChange("") }) {
+                Text(stringResource(R.string.messages_reply_clear))
+            }
+        }
+    } else {
+        null
+    }
+    if (start == null) return clear
+    return {
+        Column(horizontalAlignment = Alignment.End) {
+            if (clear != null) clear() else if (clearable) Spacer(Modifier.height(CLEAR_HEIGHT))
+            DictateButton(start, MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+/** `TextButton`in kosketuskorkeus, eli tila jonka `Clear` vie mikrofonin yläpuolelta. */
+private val CLEAR_HEIGHT = 48.dp
+
+/** Mikrofoni tekstikentän reunaan. Kutsuja antaa värin, koska laudan paneelilla on oma palettinsa. */
 @Composable
 internal fun DictateButton(onClick: () -> Unit, tint: Color) {
     IconButton(onClick = onClick) {

@@ -1179,16 +1179,8 @@ private fun ChatCard(
                         minLines = 2,
                         maxLines = 6,
                         label = { Text(stringResource(R.string.board_chat_label)) },
-                        // Clear kuten viestiruudun vastauskentässä (Tommin tilaus 6.12.2026).
-                        trailingIcon = if (draft.isNotEmpty()) {
-                            {
-                                TextButton(onClick = { draft = "" }) {
-                                    Text(stringResource(R.string.messages_reply_clear))
-                                }
-                            }
-                        } else {
-                            null
-                        },
+                        // Clear ja sanelu kuten viestiruudun vastauskentässä (6.12. ja 30.12.2026).
+                        trailingIcon = clearAndDictate(draft) { draft = it },
                     )
 
                     // Sama rivi kuin viestiruudussa ja sama lista (3.9.2026). Nappi täyttää
@@ -4898,6 +4890,7 @@ private fun Modifier.panelCard(
     .border(outlineWidth, outline, RoundedCornerShape(6.dp))
     .padding(horizontal = 12.dp, vertical = 10.dp)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlayerPanelView(
     panel: PlayerPanel,
@@ -5016,18 +5009,41 @@ private fun PlayerPanelView(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                     }
+                    // Ilman pisteriviä kupla on nimen perässä (`ScoreStyle.NAME`).
+                    if (score == null) {
+                        SavedMessagesBubble(
+                            name = panel.player.name,
+                            dark = !panelLook.light,
+                            plain = panelLook.secondary,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
                 }
                 // **Ottelutilanne aina omalla rivillään** (Tommin päätös 5.10.2026: *"pelaajakortin
                 // ottelutieto ei sovi nimen kanssa aina, joten siirrä se omalle riville"*).
                 // Ahtaassa paneelissa se oli 16.9.2026 alkaen nimen rivillä, ja kauppakuvissa
                 // pitkä nimi katkesi pisteisiin. Pari on [cardScoreText]. Kortti on yhä
                 // kaksirivinen, koska pipit siirtyivät samalla muurille ([BarPips]).
+                //
+                // **Viestikupla pisteiden perässä** (30.12.2026, `docs/UI.md` › *Viestikupla
+                // pelaajakortissa ja luettelossa*). Kortin oikea reuna on kuution paikka, joten
+                // kupla on vasemmassa sarakkeessa. Kapeassa paneelissa se rivittyy pisteiden alle.
                 score?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = LocalPanelLook.current.secondary,
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = panelLook.secondary,
+                        )
+                        SavedMessagesBubble(
+                            name = panel.player.name,
+                            dark = !panelLook.light,
+                            plain = panelLook.secondary,
+                        )
+                    }
                 }
             }
             if (cube != null) {
@@ -6098,6 +6114,9 @@ private fun BarPips(
             base.copy(
                 fontSize = base.fontSize * scale,
                 lineHeight = if (base.lineHeight.isSpecified) base.lineHeight * scale else base.lineHeight,
+                // Myös merkkiväli skaalautuu: täysikokoisena se söi kapealla muurilla sulun
+                // luvun perästä, `(+60` (320 dp:n näyttö, laiteajo 30.12.2026).
+                letterSpacing = if (base.letterSpacing.isSpecified) base.letterSpacing * scale else base.letterSpacing,
             )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -8063,8 +8082,10 @@ internal fun PreviewBoard(
     height: Dp,
     /** Kortissa 2, suurennuksessa 1: isossa näkymässä numerot mahtuvat omassa koossaan. */
     scaleUp: Float = PREVIEW_SCALE_UP,
+    /** Epätosi kun laudan kuutiota ei tiedetä: merkitty asema ei tallenna sitä (30.12.2026). */
+    showCube: Boolean = true,
 ) {
-    val board = previewUnownedCube(board)
+    val board = if (showCube) previewUnownedCube(board) else board
     val roles = BoardRoles(selfCheckerColor(board, board.reconcilePips()), look)
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
         // **Piirretään kaksinkertaisena ja skaalataan puoleen** (laiteajo 23.9.2026): kortin

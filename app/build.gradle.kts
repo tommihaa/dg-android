@@ -22,8 +22,8 @@ android {
         applicationId = "fi.tommi.dg"
         minSdk = 26
         targetSdk = 36
-        versionCode = 27
-        versionName = "2.9"
+        versionCode = 28
+        versionName = "2.10"
 
         // Kielivalikoima on tässä eikä pelkästään res-kansioiden olemassaolossa: näin
         // kääntämättä jäänyt kieli ei pääse mukaan puolivalmiina.

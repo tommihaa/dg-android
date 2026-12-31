@@ -940,8 +940,10 @@ private fun ShareButton(label: String, onClick: () -> Unit) = RowPillButton(labe
 
 /** Viennin tila sanoina, tai null kun mitään ei ole sanottavana. */
 @Composable
-private fun exportText(export: ExportUiState): String? = when (export) {
+internal fun exportText(export: ExportUiState): String? = when (export) {
     ExportUiState.Idle -> null
+    ExportUiState.NotFinished -> stringResource(R.string.marks_share_not_finished)
+    ExportUiState.NotListed -> stringResource(R.string.marks_share_not_listed)
     ExportUiState.Fetching -> stringResource(R.string.page_export_fetching)
     is ExportUiState.Ready -> null
     ExportUiState.NotAnExport -> stringResource(R.string.page_export_not_a_file)
@@ -1560,6 +1562,7 @@ private fun ResignContent(
                         style = MaterialTheme.typography.bodyLarge,
                         color = tournamentRarityColor(match.eventId, match.eventName, roundsFromText(match.round))
                             ?: Color.Unspecified,
+                        modifier = Modifier.fillMaxWidth().rowTouchArea(),
                     )
                     Text(
                         text = textWithPlayerColor(
@@ -1805,6 +1808,7 @@ internal fun PlayerTournamentRowView(
             ),
             style = MaterialTheme.typography.bodyLarge,
             color = tournamentRarityColor(row.eventId, row.name, rounds) ?: Color.Unspecified,
+            modifier = Modifier.fillMaxWidth().rowTouchArea(),
         )
         // Kuvaus on tekstiä eikä linkki: katselulaudan avaa `Active Game` -nappi (8.11.2026).
         // Muu rivi avaa yhä turnaussivun, ja kuvauksen pelaajanimi pelaajakortin.
@@ -2314,16 +2318,8 @@ internal fun MessageComposer(
                         ?: stringResource(R.string.page_message_label),
                 )
             },
-            // Clear kuten viestiruudun vastauskentässä (Tommin tilaus 6.12.2026).
-            trailingIcon = if (draft.isNotEmpty() && !sending) {
-                {
-                    TextButton(onClick = { onDraftChange("") }) {
-                        Text(stringResource(R.string.messages_reply_clear))
-                    }
-                }
-            } else {
-                null
-            },
+            // Clear ja sanelu kuten viestiruudun vastauskentässä (6.12. ja 30.12.2026).
+            trailingIcon = clearAndDictate(draft, enabled = !sending, onDraftChange = onDraftChange),
             supportingText = {
                 Text(stringResource(R.string.messages_reply_count, draft.length))
             },

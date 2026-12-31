@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 
@@ -12,12 +13,12 @@ class BackupStatusTest {
     /** 2026-08-07T00:00:00Z. Kiinteä luku eikä laskettu, kuten [ArchiveEdgeTest]issä. */
     private val elokuunSeitsemasUtc = 1_786_060_800_000L
 
+    /** Tämän päivän kopiosta pelkkä kellonaika (30.12.2026), vanhemmasta päivän kanssa. */
     @Test
     fun `aika naytetaan minuutin tarkkuudella`() {
-        assertEquals(
-            "7 Aug 2026 00:00",
-            BackupStatus.format(elokuunSeitsemasUtc, ZoneOffset.UTC),
-        )
+        val sama = LocalDate.of(2026, 8, 7)
+        assertEquals("00:00", BackupStatus.format(elokuunSeitsemasUtc, sama, ZoneOffset.UTC))
+        assertEquals("7 Aug 00:00", BackupStatus.format(elokuunSeitsemasUtc, sama.plusDays(1), ZoneOffset.UTC))
     }
 
     /**
@@ -27,8 +28,8 @@ class BackupStatusTest {
     @Test
     fun `vyohyke siirtaa seka paivaa etta kelloa`() {
         assertEquals(
-            "7 Aug 2026 03:00",
-            BackupStatus.format(elokuunSeitsemasUtc, ZoneId.of("Europe/Helsinki")),
+            "7 Aug 03:00",
+            BackupStatus.format(elokuunSeitsemasUtc, LocalDate.of(2026, 8, 9), ZoneId.of("Europe/Helsinki")),
         )
     }
 
