@@ -17,6 +17,8 @@ page as the browser received it, and the importing app parses it with its own pa
 
 After the first message, a box in the bottom right corner of DailyGammon pages shows how
 many pages are kept.
+**Review** lists the kept messages with their text, newest first. **Remove** takes one out, and
+**Remove empty** takes out every page without message text.
 **Download** saves them to `dg-pages-<date>.json`. **Clear** deletes the browser's copies;
 use it after the file has been imported.
 
@@ -28,7 +30,7 @@ twice adds nothing the second time.
 - A match page with a chat form (`form[action*="/bg/move/"]`) whose `<pre>` block has at
   least one line not starting with `>`, read up to the first element inside the block.
 - A queue page whose `<h3>` starts with `You have received the following`, except site
-  announcements (`telegram`).
+  announcements (`telegram`) and pages without message text (since version 2.1).
 
 An identical page is kept once.
 
